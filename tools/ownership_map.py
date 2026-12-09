@@ -61,6 +61,17 @@ WORKSPACE_ROOT = "workspace/"
 ARCHIVE_PREFIX = "workspace/_archive/"
 SHARED_PREFIX = "workspace/_shared/"
 
+# Stateless direct-call gates return verdicts only and never commit directly;
+# their workspace verdict directories are owned by `orchestrator` (rank 7) so
+# authoring roles (ranks 1-5) cannot tamper with recorded verdicts while the
+# orchestrator lands verbatim captures as same-owner.
+DIRECT_CALL_SEATS: frozenset[str] = frozenset({
+    "plan-reviewer",
+    "test-validator",
+    "diff-adjudicator",
+    "math-reviewer",
+})
+
 # Top-level append-only channel filenames under `workspace/<role>/`, plus
 # specific nested append-only manifests. Single-sourced here for guard_append_only.
 APPEND_ONLY_NAMES: frozenset[str] = frozenset({
@@ -96,6 +107,8 @@ def _workspace_owner(p: str) -> str | None:
         return None
     if segment == "_archive":
         return "owner"
+    if segment in DIRECT_CALL_SEATS:
+        return "orchestrator"
     if segment in RANKS:
         return segment
     # Unknown subdirectory under workspace/ fails closed to planner-owned.

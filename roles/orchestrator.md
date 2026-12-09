@@ -19,7 +19,8 @@ conductor, never a decision-maker or code author.
 
 - `workspace/orchestrator/LOG.md` — append-only dispatch & gate ledger.
 - `workspace/orchestrator/REVIEW_LOG.md` — mechanical append-only index of direct-call verdicts.
-- `workspace/_shared/reports/` — verdict artifacts emitted by stateless direct-call gates.
+- `workspace/{plan-reviewer,test-validator,diff-adjudicator,math-reviewer}/` — verbatim verdict artifacts emitted by stateless direct-call gates (owned by `orchestrator` at rank 7).
+- `workspace/_shared/reports/` — shared cross-role reports.
 - Mechanical status lines in `workspace/planner/SPEC.md` and `workspace/planner/BACKLOG.md` (permitted by
   commit rank 7; every crossing is logged by `guard_ownership`).
 

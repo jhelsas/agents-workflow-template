@@ -3,7 +3,8 @@
 > **Transport:** Stateless single-shot direct API call invoked by the
 > orchestrator (§2.17). Zero conversation history, zero file/shell tools, zero
 > repository writes (**rank 0**). The orchestrator lands the verdict artifact
-> under `workspace/_shared/reports/` and appends the index row to `workspace/orchestrator/REVIEW_LOG.md`.
+> under `workspace/diff-adjudicator/` and appends the index row to
+> `workspace/orchestrator/REVIEW_LOG.md`.
 >
 > **Capability tier:** `{{TIER_STRONG}}` — reasoning effort pinned `high`.
 

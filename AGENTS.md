@@ -52,10 +52,18 @@ The following execution loop governs milestone-driven implementation work.
 
 ### 2.0 Canonical role files, host adapters, and `workspace/` isolation
 
-**Harness-detachability invariant:** Everything under `workspace/` is strictly
-a multi-agent coordination layer. Deleting `workspace/` must leave all
-production code, permanent `tests/`, and user-facing project documentation
-intact and passing; only harness coordination state is removed.
+**Harness-detachability & one-way dependency invariant:** Everything under
+`workspace/` is strictly a multi-agent coordination layer:
+- Deleting `workspace/` must leave all production code, permanent `tests/`,
+  and user-facing project documentation intact and passing.
+- **Permanent tests live outside `workspace/`:** Any test that becomes part of
+  the permanent codebase belongs under `tests/` (never inside `workspace/`).
+  Temporary acceptance gates and harness-governance checks live inside
+  `workspace/`.
+- **One-way dependency law (`root ⇸ workspace/`):** Production code, permanent
+  `tests/`, and project docs at root MUST NEVER import, open, or depend on
+  files inside `workspace/`. The reverse (`workspace/` gates, reports, and
+  notes referencing root code or `tests/`) is allowed and expected.
 
 - **Project tree (root):** Source code, permanent `tests/`, project `README.md`
   and user-facing docs, plus optional owner-frozen reference baselines.
@@ -63,11 +71,14 @@ intact and passing; only harness coordination state is removed.
   automatic host discovery), `roles/*.md` (kept *outside* `workspace/<role>/`
   so no role can edit its own charter to widen permissions), `bin/tw-*`, and
   `tools/{protocol_guards,ownership_map}.py`.
-- **Role workspaces (`workspace/<role>/`):** Every role's channels, logs,
-  gates, and working artifacts live exclusively under `workspace/<role>/` and
-  are **owned automatically by `<role>`** via directory convention
-  (`tools/ownership_map.py`). Adding or retiring a role requires zero scattered
-  path updates.
+- **Role workspaces (`workspace/<role>/`):** Every registered seat has a 1-to-1
+  directory under `workspace/<role>/` governed by convention
+  (`tools/ownership_map.py`). Session workspaces are owned by `<role>`;
+  stateless direct-call gate verdict workspaces (`plan-reviewer`,
+  `test-validator`, `diff-adjudicator`, `math-reviewer`) are owned by
+  `orchestrator` (rank 7) so authoring roles (ranks 1–5) cannot tamper with
+  recorded verdicts while the orchestrator lands verbatim captures as
+  same-owner.
 
 This workflow separates **6 stateful session roles** from **5 stateless
 direct-call gates** (§2.17):
@@ -80,17 +91,17 @@ direct-call gates** (§2.17):
 | `roles/worker.md` | `worker` | Session | `workspace/worker/` |
 | `roles/advisor.md` | `advisor` | Session | `workspace/advisor/` |
 | `roles/theorist.md` | `theorist` | Session / Direct-call | `workspace/theorist/` |
-| `roles/diff-adjudicator.md` | `diff-adjudicator` | Direct-call rubric | *(stateless; verdicts in `workspace/_shared/verdicts/`)* |
-| `roles/math-reviewer.md` | `math-reviewer` | Direct-call rubric | `workspace/math-reviewer/` *(orchestrator lands verdicts)* |
+| `roles/plan-reviewer.md` | `plan-reviewer` | Direct-call rubric | `workspace/plan-reviewer/` *(orchestrator-owned)* |
+| `roles/test-validator.md` | `test-validator` | Direct-call rubric | `workspace/test-validator/` *(orchestrator-owned)* |
+| `roles/diff-adjudicator.md` | `diff-adjudicator` | Direct-call rubric | `workspace/diff-adjudicator/` *(orchestrator-owned)* |
+| `roles/math-reviewer.md` | `math-reviewer` | Direct-call rubric | `workspace/math-reviewer/` *(orchestrator-owned)* |
 
-Two additional direct-call gates — **`plan-reviewer`** and **`test-validator`**
-— have no separate session file because they are single-shot, tool-less API
-calls fully specified by §2.16–§2.17. Reserved workspaces:
+Reserved workspaces:
 
 - `workspace/owner/` — owner-only artifacts (`INVARIANTS.md`, pre-registration
   locks; rank 9 automatically).
-- `workspace/_shared/` — shared artifacts (`reports/`, `verdicts/`; writable by
-  any role unless locked via `TW_LOCK_FILE`).
+- `workspace/_shared/` — shared cross-role reports (`reports/`; writable by any
+  role unless locked via `TW_LOCK_FILE`).
 - `workspace/_archive/` — retired role workspaces (`owner`-owned, read-only).
 
 **Read order:** Session roles read `AGENTS.md` FIRST, then `roles/<role>.md`,
@@ -408,8 +419,10 @@ conversation history, zero file/shell tools):
    `FAIL`, or `NEEDS_CLARIFICATION` / `HEURISTIC` where applicable) with
    line-referenced findings and zero prose filler.
 3. **Zero direct writes:** Direct-call seats never touch the repository; the
-   orchestrator lands raw verdict artifacts under `workspace/_shared/verdicts/`
-   and appends index entries to `workspace/orchestrator/REVIEW_LOG.md`.
+   orchestrator lands verbatim verdict artifacts under `workspace/<seat>/`
+   (`workspace/plan-reviewer/`, `workspace/test-validator/`,
+   `workspace/diff-adjudicator/`, `workspace/math-reviewer/`) and appends index
+   entries to `workspace/orchestrator/REVIEW_LOG.md`.
 4. **Fail-closed on ambiguity:** Missing provenance, truncated diffs, or
    unverifiable claims return `FAIL` (never an optimistic `PASS`).
 

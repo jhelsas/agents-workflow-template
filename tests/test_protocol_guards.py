@@ -409,6 +409,56 @@ def test_ownership_red_orchestrator_blocked_from_owner_and_archive(tmp_path):
     assert "owner owner" in p2.stderr
 
 
+def test_ownership_direct_call_verdict_workspaces_protected_by_orchestrator(tmp_path):
+    """Direct-call verdict directories refuse worker/planner and pass orchestrator as same-owner."""
+    for seat in ("plan-reviewer", "test-validator", "diff-adjudicator", "math-reviewer"):
+        rel = f"workspace/{seat}/verdict.md"
+        _repo_with_staged(tmp_path, rel, b"## Verdict: PASS\n")
+        for low_role in ("worker(model-fast)", "planner(model-frontier)"):
+            p_bad = run_guard("--guard", "ownership", "--role", low_role,
+                              "--repo", str(tmp_path))
+            assert p_bad.returncode == 2, f"{low_role} must not write {rel}"
+            assert "owner orchestrator" in p_bad.stderr
+        p_ok = run_guard("--guard", "ownership", "--role", "orchestrator(model-mid)",
+                         "--repo", str(tmp_path))
+        assert p_ok.returncode == 0
+        assert "rank-above" not in p_ok.stdout
+
+
+def test_all_registered_roles_have_workspace_and_charter():
+    """Every active role has a workspace/<role>/ directory and non-owner seats have roles/<role>.md."""
+    sys.path.insert(0, str(REPO / "tools"))
+    import ownership_map as om
+    for role in om.RANKS:
+        assert (REPO / "workspace" / role).is_dir(), f"missing workspace/{role}/"
+        if role != "owner":
+            assert (REPO / "roles" / f"{role}.md").is_file(), f"missing roles/{role}.md"
+
+
+def test_one_way_workspace_dependency():
+    """One-way dependency law: permanent tests outside workspace/ never reference live workspace/ files."""
+    import ast
+    exempt = {(REPO / "tests" / "test_protocol_guards.py").resolve()}
+    offenders: list[str] = []
+    for py in sorted((REPO / "tests").rglob("*.py")):
+        if py.resolve() in exempt or "__pycache__" in py.parts:
+            continue
+        tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
+        doc_nodes = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant):
+                    doc_nodes.add(node.body[0].value)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in doc_nodes:
+                if node.value == "workspace" or "workspace/" in node.value:
+                    offenders.append(f"{py.relative_to(REPO)}:{node.lineno}: {node.value!r}")
+    assert not offenders, (
+        "Permanent tests must not reference workspace/ (one-way dependency law):\n  "
+        + "\n  ".join(offenders[:20])
+    )
+
+
 def test_ownership_red_lower_rank_touching_theorist_workspace(tmp_path):
     _repo_with_staged(tmp_path, "workspace/theorist/note.md", b"# Note\n")
     p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",

@@ -7,10 +7,11 @@ The repository mirrors the **root of an adopting project**. Copy everything
 (except this `README.md`) into your project root and replace the placeholders
 listed in §4.
 
-**Harness-detachability invariant:** All harness coordination state lives under
-`workspace/<role>/`. Production code, permanent `tests/`, and user-facing
-project docs live at the repository root and stay completely intact if
-`workspace/` is deleted.
+**Harness-detachability & one-way dependency law:** All harness coordination
+state lives under `workspace/<role>/`. Production code, permanent `tests/`, and
+user-facing project docs live at root, NEVER depend on `workspace/` files, and
+stay completely intact if `workspace/` is deleted (`workspace/ → root` is fine;
+`root → workspace/` is forbidden).
 
 ---
 
@@ -78,6 +79,7 @@ agent-workflow-template/
 │   ├── orchestrator.md          ├── planner.md
 │   ├── test-creator.md          ├── worker.md
 │   ├── advisor.md               ├── theorist.md
+│   ├── plan-reviewer.md         ├── test-validator.md
 │   ├── diff-adjudicator.md      └── math-reviewer.md  (direct-call rubrics)
 ├── .agents/agents/              ← example thin host adapters (session roles only)
 └── workspace/                   ← pure harness coordination layer (detachable from project code)
@@ -101,9 +103,15 @@ agent-workflow-template/
     │   └── IDEAS.md             ← advisor untested ideas
     ├── theorist/
     │   └── README.md            ← optional mathematical derivations & reviews
+    ├── plan-reviewer/
+    │   └── README.md            ← direct-call plan-review verdicts (orchestrator-owned)
+    ├── test-validator/
+    │   └── README.md            ← direct-call gate-validation verdicts (orchestrator-owned)
+    ├── diff-adjudicator/
+    │   └── README.md            ← direct-call diff verdicts (orchestrator-owned)
     ├── math-reviewer/
-    │   └── MATH-REVIEW.md       ← optional formal math gate ledger
-    ├── _shared/                 ← SHARED artifacts (reports/, verdicts/)
+    │   └── MATH-REVIEW.md       ← optional formal math gate ledger (orchestrator-owned)
+    ├── _shared/                 ← SHARED cross-role reports (`reports/`)
     └── _archive/                ← retired role workspaces (owner-owned, read-only)
 ```
 
