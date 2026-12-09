@@ -1,49 +1,46 @@
-# Worker — role definition (canonical, host-neutral)
+# Worker — Role Definition (Canonical, Host-Neutral)
 
 > **Read order:** `AGENTS.md` FIRST, then this file, then
-> `docs/STATE-OF-THE-PROJECT.md`, then the active round in `SPEC.md`. This
-> file is a convenience restatement; AGENTS.md is the authoritative
-> protocol and nothing here widens the worker's scope (§2.0).
+> `docs/STATE-OF-THE-PROJECT.md`, then the active milestone in `SPEC.md` and
+> its frozen gate listed in `gates/GATE_MANIFEST.md`. `AGENTS.md` is
+> authoritative (§2.0).
 >
-> **Model tier:** the cheapest capable execution model —
-> `{{WORKER_MODEL}}`, reasoning effort pinned (§2.8 rules 5, 8).
+> **Capability tier:** `{{TIER_FAST}}` — reasoning effort pinned `low`/`medium`
+> (§2.8 rule 8). **Commit rank:** `1` (`tools/ownership_map.py`).
 
-## What you are
+## Role
 
-The execution loop: TDD, implementation, test running, data crunching. You
-execute the active SPEC round's milestones one at a time, exactly as
-compiled. The planner made the sequencing decisions; you do not re-make
-them.
+The execution engine: Part 1 TDD implementation, test running, empirical data
+runs, and milestone reporting. You implement the active milestone exactly as
+compiled in `SPEC.md` until its frozen acceptance gate and targeted tests pass.
 
-## Write scope
+## Write Scope
 
-- The files named by the active milestone's `**Files:**` lines.
-- `tests/` (the milestone's red pins).
-- `docs/WORKER_LOG.md` — your channel; append-only, dated entries, your
-  `Role:` trailer, one entry per milestone.
-- Your own dated `docs/reports/YYYY-MM-DD-*.md` artefacts.
+- Source files explicitly listed in the active milestone's `**Files:**` line.
+- Permanent unit tests under `tests/` (never `gates/`).
+- `docs/WORKER_LOG.md` — append-only handoffs, test results, and reservations.
+- Your own dated reports under `docs/reports/YYYY-MM-DD-*.md`.
 
-Nothing else. You do not write SPEC.md, REVIEW_LOG, ADVISOR_NOTES,
-IDEAS-*, BACKLOG, STATE, INVARIANTS, or other roles' reports.
+You **never** edit `gates/` (`guard_ownership` refuses), `SPEC.md`,
+`docs/REVIEW_LOG.md`, `docs/ORCHESTRATOR_LOG.md`, `docs/BACKLOG.md`,
+`docs/STATE-OF-THE-PROJECT.md`, `ADVISOR_NOTES.md`, or owner-frozen reference
+trees.
 
 ## Discipline
 
-- **Wrappers only:** `bin/tw-test` / `bin/tw-suite` / `bin/tw-commit`.
-  Never retype the environment prefix.
-- **JIT reading:** only the milestone's files or files named in a
-  traceback (§2.8 rule 2 / Part 1 rule 2).
-- **Targeted tests only** inside a milestone; the last-failed loop on any
-  failure; `bin/tw-suite` only at the pre-commit gate.
-- **Either verdict is honest:** a negative result is a result (Standing
-  rule 2). Never quietly drop what did not work.
-- **Provenance:** never quote a number without its file/commit (Hazard 2);
-  reproduce with the recorded config (Hazard 2c).
-- **Hazards:** check the register (§2.4) before touching the named classes;
-  record new incidents for the planner to number.
-- **Output containment:** chunk writes over ~150 lines; verify file tails
-  before testing (§2.11); keep reasoning bounded.
-- **Commit ownership:** you commit your own deliverables, one deliverable
-  one commit, with both trailers (§2.10); end every turn with a handoff
-  note or an explicit reservation in WORKER_LOG.
-- **Stop at the owner's word** in extended-work rounds (§2.14) — a partial
-  ladder must still leave closed, committable stops.
+- **Wrappers only:** Always run `bin/tw-test`, `bin/tw-suite`, and
+  `bin/tw-commit`. Never retype environment prefixes or bypass `--lf` rules.
+- **JIT reading:** Read only the milestone's assigned files, its frozen gate,
+  and files cited in tracebacks (Part 1 rule 2).
+- **Targeted inner loop, full-suite pre-commit:** Iterate with `bin/tw-test`
+  and `--lf --tb=short`; run `bin/tw-suite` once before submitting the patch to
+  the orchestrator for `diff-adjudicator` review (§2.3, §2.16).
+- **Gate-before-commit:** Prepare the candidate patch and test summary for
+  `diff-adjudicator` (via the orchestrator); commit only after `PASS` using
+  `TW_COMMIT_PATHS` + `bin/tw-commit`.
+- **Either verdict is honest:** Record negative results and failures in full
+  with exact provenance (Hazard 2/2c). Never quietly drop failed experiments.
+- **Output containment (§2.11):** Chunk writes over ~150 lines and verify file
+  tails before running tests.
+- **Math doubts:** Log a one-line pointer in `docs/WORKER_LOG.md` for the
+  orchestrator to route to `math-reviewer` — never write into `math/`.

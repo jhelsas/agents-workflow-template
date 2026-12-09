@@ -1,90 +1,80 @@
 # State of the Project — {{PROJECT}}
 
-**Date:** {{DATE}} (re-dated at every compaction checkpoint, per AGENTS.md
-§2.13 — a stale date here is a Finding-class defect)
-**Branch:** `{{branch}}` ({{round state}})
-**Audience:** an agent (or human) picking this up cold. Read this first,
-then follow the pointers.
+**Date:** {{DATE}} *(re-dated at every compaction checkpoint, `AGENTS.md §2.13`)*
+**Branch:** `{{branch}}`
+**Audience:** Any agent or human picking this repository up cold. Read this
+first, then follow the pointers.
 
 ---
 
-> **CRITICAL NOTICE:** read {{the reports that bound current claims}} before
-> citing any comparative number. Provenance rules (AGENTS.md Hazard 2) apply
-> to every number in this file.
+> **Provenance notice:** Verify commit provenance (`AGENTS.md` Hazard 2) before
+> citing any quantitative figure.
 
-## 1. What this project is
+## 1. Project Identity and Priority Ladder
 
-{{ONE_LINER}}. The owner's goals, in priority order:
+{{ONE_LINER}}. Goals in priority order:
 
-1. **{{goal 1 — usually correctness/reproducibility}}**
-2. **{{goal 2}}**
-3. **{{goal 3}}**
-4. **{{goal 4}}**
+1. **{{Goal 1 — e.g., correctness and reproducibility}}**
+2. **{{Goal 2}}**
+3. **{{Goal 3}}**
 
-Later goals must not be pursued by weakening earlier ones.
+Later goals must never weaken earlier ones.
 
-<!-- What belongs here: the identity, the priority ladder, and the
-     non-negotiables. Not the history — the history lives in SPEC's summary
-     blocks and git log. -->
+## 2. Current Standing ({{DATE}})
 
-## 2. Where the work stands ({{DATE}})
+- **Headline standing claim:** {{claim with artifact & commit provenance}}
+- **Key findings:** {{3–6 concise bullet points, each citing commit/artifact}}
+- **Active research modules (`AGENTS.md §2.18`):** {{list R1–R4 enabled, or none}}
 
-- **The defensible claim:** {{headline, with its provenance}}
-- **{{The 3-6 standing findings, each with its milestone/commit}}
-- **The process is a contribution:** {{N}} hazards documented; every protocol
-  rule traces to a real incident.
+## 3. Repository Structure
 
-## 3. Repository structure (current)
-
-| path | what it is |
+| Path | Contents |
 |---|---|
-| `{{package}}/` | {{the core code}} |
-| `tests/` | {{the suite; current count re-verified under `bin/tw-suite`}} |
-| `experiments/` | {{the harnesses and result artifacts}} |
-| `tools/` | {{the invariant/wiring checkers}} |
-| `docs/` | the channels, specs, reports |
-| `bin/` | the workflow wrappers |
+| `{{package}}/` | Core implementation |
+| `tests/` | Permanent test suite (baseline verified via `bin/tw-suite`) |
+| `gates/` | Frozen pre-execution acceptance gates (`gates/GATE_MANIFEST.md`) |
+| `tools/` | Runtime protocol guards & ownership map |
+| `roles/` | Canonical host-neutral role definitions and direct-call rubrics |
+| `docs/` | Append-only inter-agent channels, specs, reports, theorist notes |
+| `bin/` | Workflow wrappers (`tw-test`, `tw-suite`, `tw-commit`, `tw-review-diff`) |
 
-## 4. The channels (AGENTS.md §2.8 rule 2, §2.13)
+## 4. Inter-Agent Channels (`AGENTS.md §2.8 rule 2`)
 
-| channel | owner |
+| Channel | Owner |
 |---|---|
-| `SPEC.md` / `docs/STATE-OF-THE-PROJECT.md` / `docs/BACKLOG.md` | planner |
-| `docs/REVIEW_LOG.md` / `docs/IDEAS-REVIEWER.md` | diff reviewer |
-| `docs/WORKER_LOG.md` | worker |
-| `ADVISOR_NOTES.md` / `docs/IDEAS-ADVISOR.md` | advisor |
-| `docs/INVARIANTS.md` | owner-approved entries |
-| `math/MATH-REVIEW.md` / `docs/MATH-REFEREE.md` (optional) | math pair |
+| `SPEC.md` / `docs/STATE-OF-THE-PROJECT.md` / `docs/BACKLOG.md` | `planner` |
+| `docs/ORCHESTRATOR_LOG.md` / `docs/REVIEW_LOG.md` | `orchestrator` |
+| `docs/WORKER_LOG.md` | `worker` |
+| `docs/IDEAS-REVIEWER.md` / `gates/` | `test-creator` |
+| `ADVISOR_NOTES.md` / `docs/IDEAS-ADVISOR.md` | `advisor` |
+| `docs/theorist/` | `theorist` *(optional)* |
+| `math/MATH-REVIEW.md` | `math-reviewer` *(optional)* |
+| `docs/INVARIANTS.md` | owner-approved |
 
-Closed rounds live in each channel's summary block; the active round stays
-verbatim in SPEC.md.
+## 5. Active Work
 
-## 5. Active work ({{round state}})
+{{Active round in `SPEC.md`, current milestone status, and next decision point.}}
 
-{{Round N: compiled/not compiled; the milestone ladder one line each; what
-is gated and why; what the next decision point is.}}
+## 6. Quick Pointers
 
-## 6. Where to look
-
-| question | answer |
+| Question | Location |
 |---|---|
-| what is the protocol? | [AGENTS.md](../AGENTS.md) |
-| what is the current work? | [SPEC.md](../SPEC.md), active round |
-| what was gated and when? | [REVIEW_LOG.md](REVIEW_LOG.md) |
-| what did the worker deliver? | [WORKER_LOG.md](WORKER_LOG.md) |
-| what is parked? | [BACKLOG.md](BACKLOG.md) |
-| what is untested? | [IDEAS-REVIEWER.md](IDEAS-REVIEWER.md), [IDEAS-ADVISOR.md](IDEAS-ADVISOR.md) |
-| what are the contracts? | [INVARIANTS.md](INVARIANTS.md) |
+| Operating protocol | [AGENTS.md](../AGENTS.md) |
+| Active milestones | [SPEC.md](../SPEC.md) |
+| Frozen acceptance gates | [GATE_MANIFEST.md](../gates/GATE_MANIFEST.md) |
+| Gate verdicts index | [REVIEW_LOG.md](REVIEW_LOG.md) |
+| Orchestrator ledger | [ORCHESTRATOR_LOG.md](ORCHESTRATOR_LOG.md) |
+| Worker handoffs | [WORKER_LOG.md](WORKER_LOG.md) |
+| Deferred & written-off items | [BACKLOG.md](BACKLOG.md) |
+| Executable contracts | [INVARIANTS.md](INVARIANTS.md) |
 
-## 7. How to run things
+## 7. Running Tests and Commands
 
 ```bash
-bin/tw-suite        # the full suite (baseline count: {{N}} passing)
-bin/tw-test <node>  # targeted
-{{the project's main entry points / experiment commands}}
+bin/tw-suite        # full-suite pre-commit gate (baseline: {{N}} passing)
+bin/tw-test <node>  # targeted test run (env prefix + --lf guard)
 ```
 
-## 8. Housekeeping state ({{DATE}}, this refresh)
+## 8. Housekeeping State ({{DATE}})
 
-{{Channel sizes vs the ~50k-token thresholds; compactions owed; witnesses
-owed; anything the next compaction checkpoint must not forget.}}
+{{Channel sizes vs. ~50k-token threshold, scheduled compactions, and open items.}}

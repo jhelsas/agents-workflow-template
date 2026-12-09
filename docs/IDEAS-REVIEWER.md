@@ -1,43 +1,26 @@
-# IDEAS — diff reviewer-owned hypotheses and untested ideas
+# IDEAS-REVIEWER — Test-Creator Untested Ideas
 
-> **Owner.** Diff reviewer. This is the diff reviewer's append-only channel for
-> hypotheses, untested ideas, and parked discussions that are **not active
-> work**. Each dated entry carries the diff reviewer's `Role:` trailer.
->
-> **Contract.** Append-only; dated sections. An idea **graduates out** of
-> this file when it becomes a milestone — the planner compiles it into
-> `SPEC.md`, and the entry here gains a `Graduated to M<n>` line (the full
-> text stays here). Graduation lines and compaction of existing entries are
-> diff reviewer-only writes. Corrections are new entries that supersede, never
-> edits.
->
-> **Relationship to the tested record:** tested hypotheses and their
-> verdicts live in the dated reports and channel entries they produced;
-> this file holds *untested* ideas only. When an idea here is tested, its
-> verdict goes to the relevant report/channel and the entry here gains a
-> verdict pointer.
+> **Owner:** `test-creator` (`tools/ownership_map.py`). Append-only channel for
+> edge cases, invariants, hypotheses, and candidate falsifiers noticed while
+> designing frozen acceptance gates. Earlier entries are never edited; when an
+> idea graduates into `SPEC.md`, append a graduation line citing the round and
+> milestone.
 
 ---
 
-## Entry format
+## Entry Format
 
 ```markdown
 ## YYYY-MM-DD — {{title}}
 
-**Source:** {{owner food-for-thought | a gate finding | a report}}
-**Status:** parked | proposed | graduated
+- **Source:** {{gate design | invariant audit | report}}
+- **Status:** parked | proposed | graduated
+- **Observation:** {{grounded evidence with provenance}}
+- **Candidate mechanism:** {{precise falsifiable claim}}
+- **Cheap falsifier:** {{smallest test or probe that could refute it}}
 
-**The observation.** {{what motivated the idea, with the evidence already in
-the record (provenance rules apply to these numbers too)}}
-
-**The candidate mechanism(s).** {{numbered; the falsifier each would need}}
-
-**The cheap falsifier first.** {{the smallest experiment that could kill
-the idea — propose it before any implementation}}
-
-Role: diff-reviewer({{REVIEWER_MODEL}})
+Role: test-creator({{TIER_STRONG}})
 ```
 
-<!-- A graduated entry gains: **Graduated to M<n>** (SPEC Round {{N}}).
-     Compaction: the diff reviewer collapses graduated and refuted entries to one
-     line each past ~50k tokens; witnessed; gated. -->
+<!-- Compaction (AGENTS.md §2.13): test-creator collapses graduated/refuted
+     entries past ~50k tokens, witnessed by a second role, TW_COMPACTION=1. -->

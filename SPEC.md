@@ -1,91 +1,63 @@
-# SPEC.md — the milestone register
+# SPEC.md — Milestone Register
 
-> **Owner:** the planner. This file is the planner→worker channel: the
-> current milestone list, compiled from the owner's goals, the diff reviewer's
-> gate findings (REVIEW_LOG), the advisor's findings, and the BACKLOG
-> graduations. The worker executes it verbatim; nobody else writes it.
+> **Owner:** `planner` (`tools/ownership_map.py`). Compiled from the owner's
+> goals, `docs/REVIEW_LOG.md` findings, `ADVISOR_NOTES.md`, and `docs/BACKLOG.md`
+> graduations. Every compiled round must pass the `plan-reviewer` direct-call
+> gate before `test-creator` authors frozen gates under `gates/`
+> (`AGENTS.md §2.16`).
 >
-> **Compaction (AGENTS.md §2.13):** closed rounds collapse into the summary
-> blocks below (one line per milestone: number, status, commit, one-line
-> outcome). **Open milestones, pending decisions, and the active round stay
-> verbatim.** Full text: `git log SPEC.md`. The worker witnesses each
-> compaction block against the record at resume; the diff reviewer gates the
-> witness verdict.
+> **Compaction (`AGENTS.md §2.13`):** Closed rounds collapse into the summary
+> table below (one line per round/milestone with verified commit hashes).
+> **Open milestones, pending decisions, and the active round stay verbatim.**
+> Full history remains in `git log SPEC.md`.
 
 ---
 
-# Closed-round summary (example format)
-
-<!-- One block per compaction pass; one row per round; never edited after
-     the witness verdict is gated. "Open items carried" lines record the
-     no-open-item-lost check. -->
+## Closed-Round Summary
 
 | Round | Milestones | Commits | Outcome (one line) |
 |---|---|---|---|
-| 1 | M1-M4 | `abc1234..def5678` | correctness remediation; M3's negative result recorded |
-| 2 | M5-M7 | (see git log) | the floor fix; either verdict honest — M6 refuted the premise |
+| 1 | `m001`–`m004` | `abc1234..def5678` | initial baseline & correctness pins; negative finding recorded |
 
-Open items carried into Round 3 (the no-open-item-lost check): **M8** stays
-held (its falsifier did not fire); **M9** deferred to BACKLOG with a
-recorded reason.
+Open items carried forward (no-open-item-lost check): none.
 
 ---
 
-# Round 3 — {{TITLE}} (ACTIVE — the template)
+## Round {{N}} — {{TITLE}} (ACTIVE)
 
-**Source:** the owner's {{DATE}} directive, the diff reviewer's Round-2 batched
-gate (REVIEW_LOG {{commit}}), the advisor's Finding {{N}}.
+**Source:** Owner directive (`{{DATE}}`), prior gate verdicts (`docs/REVIEW_LOG.md`).
 
-**The state at compile ({{DATE}}):** one paragraph — what is done, what the
-last gates said, what the current baseline is. Every number cited carries
-its file/commit (Hazard 2). No milestone may be compiled from a number that
-cannot be re-derived from a committed artifact.
+**State at compile (`{{DATE}}`):** One concise paragraph citing current test
+baseline and committed artifacts (Hazard 2).
 
-**The round's design thesis:** one paragraph — the axis this round moves,
-and why now. No milestone composes an ungated mechanism with another; each
-arm names its baseline in its falsifier.
+**Design thesis:** One concise paragraph naming the exact axis this round
+changes and the falsifier for each hypothesis.
 
-## Round-3 global rules
+### Round Global Rules
 
-1. The standing execution discipline carries: `bin/tw-test` / `bin/tw-suite`
-   / `bin/tw-commit`; every new flag default-off with a bit-identity pin
-   and a reachability check (Hazard 8/11); the both-directions check
-   wherever a comparison is touched (Hazard 6).
-2. **Either verdict is a result** — negatives are recorded with the same
-   rigor as positives.
-3. The worker stops at the owner's word (§2.14); each milestone is
-   independently committable.
+1. Follow the gate-before-commit chain (`AGENTS.md §2.16`): `plan-reviewer`
+   `PASS` → `test-creator` frozen gate → `test-validator` `PASS` → `worker`
+   implementation → `diff-adjudicator` (+ `math-reviewer` if math diff) `PASS`
+   → `TW_COMMIT_PATHS` + `bin/tw-commit`.
+2. New flags default off with bit-identity and reachability controls
+   (Hazards 8, 11); direction-sensitive changes test both directions (Hazard 6).
+3. Record negative results with full provenance (Hazard 2).
 
-## Milestone 12 — {{TITLE}}
+### Milestone `m001` — {{TITLE}}
 
 **Files:** `{{package}}/{{module}}.py`
+**Gate:** `gates/R{{N}}/m001/test_gate.py` (`RED-first`)
 **Test:** `bin/tw-test tests/test_{{module}}.py -q`
-**Done when:** {{the observable, testable completion condition}}
+**Done when:** Frozen gate turns green, controls pass, and `bin/tw-suite` has zero regressions.
 **Status:** pending
 
-### Task 12.1 — {{TITLE}}
+#### Task 1.1 — {{TITLE}}
 
-**Files:** `{{package}}/{{module}}.py` (the {{function}} site only)
-**Test:** `bin/tw-test tests/test_{{module}}.py::test_{{red_pin}} -q`
-**Done when:** the red pin turns green and the existing suite is untouched.
-**Controls:** the M{{n}} bit-identity pin — with the new flag off (the
-default), the output of {{entry point}} is bit-identical to the pre-change
-commit; a reachability probe asserts the flag actually reaches the output.
-**Markers to observe:** {{the intermediate quantity}} in the run ledger;
-values outside {{range}} falsify the approach (the veto floor).
-**Hazards:** Hazard 1 (the default is duplicated at {{sites}} — single-source
-it); Hazard 6 (the sort at {{line}}); Hazard 8 (the parameter was dead).
-**Provenance:** the report records script, revision, CLI, config, and the
-result files. **Status:** pending
-
-### Task 12.2 — ...
-
-(same format; each task gates the next)
-
----
-
-<!-- Milestone status conventions:
-     pending | COMPLETE (`hash`, YYYY-MM-DD — one-line outcome) |
-     DEFERRED (→ BACKLOG, reason) | HELD (condition stated)
-     A milestone with a compiled decomposition lists its tasks with their
-     own statuses; the milestone is COMPLETE only when every task is. -->
+**Files:** `{{package}}/{{module}}.py`
+**Test:** `bin/tw-test gates/R{{N}}/m001/test_gate.py -q`
+**Done when:** Frozen gate passes and existing suite stays green.
+**Controls:** Default-off bit-identity pin + reachability probe.
+**Markers / veto floors:** {{observable quantity and falsification threshold}}.
+**Hazards:** Hazard 1 (single-sourced constant), Hazard 8 (parameter reachability).
+**Provenance:** Record script, revision, CLI, config, and output artifact.
+**Status:** pending

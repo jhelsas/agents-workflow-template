@@ -3,18 +3,10 @@ name: advisor
 description: Pointer to the canonical advisor definition (roles/advisor.md).
 ---
 
-# Advisor — host adapter (goose)
+# Advisor — Thin Host Adapter
 
-> **This file is a pointer, not a definition.** The canonical advisor
-> definition lives at [`roles/advisor.md`](../../roles/advisor.md) — read
-> AGENTS.md first, then that file, then `docs/STATE-OF-THE-PROJECT.md`.
->
-> This adapter exists only because the goose host discovers custom agents
-> from `.agents/agents/` (project-level; global agents live at
-> `~/.agents/agents/`). goose reads `AGENTS.md` itself as a context file
-> (`CONTEXT_FILE_NAMES` defaults to `["AGENTS.md", ".goosehints"]`),
-> so only the canonical role file needs this pointer. It is gitignored
-> host state; it never duplicates the
-> canonical content (single-sourcing — the duplicated-default hazard class,
-> AGENTS.md §2.4 Hazard 1). If `roles/advisor.md` and anything here ever
-> disagree, the canonical file wins.
+> **Pointer only — do not duplicate canonical rules here.** Read `AGENTS.md`
+> first, then [`roles/advisor.md`](../../roles/advisor.md), then
+> `docs/STATE-OF-THE-PROJECT.md`.
+> If anything here ever disagrees with `AGENTS.md` or `roles/advisor.md`,
+> the canonical files win (Hazard 1).

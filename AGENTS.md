@@ -1,633 +1,457 @@
-# AGENTS.md — Guidance for future models
+# AGENTS.md — Multi-Agent Operating Protocol
 
 **Project:** {{PROJECT}} — {{ONE_LINER}}
 **Last updated:** {{DATE}}
 
 Read [docs/STATE-OF-THE-PROJECT.md](docs/STATE-OF-THE-PROJECT.md) first for
-structure, achievements, outstanding goals, and known shortcomings. This file
-is the *operating manual*; that file is the *situation report*.
+project goals, current baseline, active rounds, and open items. This file is
+the *operating manual*; that file is the *situation report*.
 
 ---
 
-## Part 1 — Execution protocol
+## Part 1 — Execution Protocol (Milestone-Driven Work)
 
-The following is the mandated execution loop for milestone-driven work in
-this repository. Follow it exactly.
+The following execution loop governs milestone-driven implementation work.
 
 > You are an autonomous engineer executing a test-driven development loop.
-> Your only goal is to complete the milestones outlined in `SPEC.md`.
+> Your only goal is to complete the active milestone in `SPEC.md`.
 >
 > **CRITICAL RULES OF EXECUTION:**
-> 1. **No Unscoped Context:** Unscoped repository-wide reading for task
->    execution is forbidden — but **bounded invariant sweeps are REQUIRED**
->    at milestone boundaries (§2.8 rule 9) over the milestone's module set.
-> 2. **JIT File Reading:** You may only read files explicitly assigned to
->    your current milestone in `SPEC.md`, or files specifically named in a
->    stack trace.
-> 3. **Targeted Testing Only:** When verifying code, run only the exact test
->    command specified in the current milestone (e.g. `bin/tw-test
->    tests/test_<module>.py -q`). DO NOT run a global test command.
-> 4. **The Last-Failed Loop:** If a test fails, switch your test command to
->    `bin/tw-test --lf --tb=short <target>`. Execute only that targeted
->    command until the specific failing test passes. `--lf` requires a
->    **recorded** failure — the wrapper writes `.tw_last_failure` on a
->    failing run and clears it on a passing one — so the loop cannot skip
->    the baseline run (§2.15).
-> 5. **No Hallucinated Scope:** If a test passes, the milestone is complete.
->    Immediately move to the next milestone in `SPEC.md`. Do not refactor
->    passing code or expand your scope.
+> 1. **No Unscoped Context:** Unscoped repository-wide reading during task
+>    execution is forbidden — but **bounded invariant sweeps are required** at
+>    milestone boundaries (§2.8 rule 9) over the milestone's module set.
+> 2. **JIT File Reading:** Read only files explicitly assigned to the active
+>    milestone in `SPEC.md`, the milestone's frozen gate under `gates/`, or
+>    files named in a stack trace.
+> 3. **Targeted Testing Only:** Run only the exact test command specified in
+>    the active milestone (via `bin/tw-test`). Never run a global test command
+>    inside the inner TDD loop.
+> 4. **The Last-Failed Loop:** After a failure, switch to
+>    `bin/tw-test --lf --tb=short <target>` until the failing test passes.
+>    `--lf` requires a **recorded** failure (`.tw_last_failure`, written by
+>    `bin/tw-test` on failure and cleared on pass), preventing skipped
+>    baselines (§2.15).
+> 5. **No Hallucinated Scope:** Once the milestone gate and targeted tests
+>    pass, stop. Do not refactor passing code or expand scope.
 >
 > **Workflow:**
-> 1. Read `SPEC.md` to identify the current uncompleted milestone.
-> 2. Run the specified targeted test command to establish the baseline
->    failure.
+> 1. Read `SPEC.md` and the frozen gate in `gates/GATE_MANIFEST.md`.
+> 2. Run the targeted test / gate command to establish the baseline state
+>    (`RED-first` or `GREEN-baseline`).
 > 3. Parse the traceback.
-> 4. Read *only* the specific file and line number mentioned in the traceback.
-> 5. Implement the fix and rerun the last-failed command.
-> 6. Repeat until the milestone passes, then log the completion.
+> 4. Read *only* the files and lines implicated by the traceback or spec.
+> 5. Implement the minimal fix and rerun `bin/tw-test --lf --tb=short`.
+> 6. Repeat until green, run `bin/tw-suite` before committing (§2.3), and
+>    record the handoff in `docs/WORKER_LOG.md`.
 
 ---
 
-## Part 2 — Project-specific adaptations
+## Part 2 — Protocol Architecture and Adaptations
 
-The protocol above is the default. The following are **required adaptations**
-where the protocol as written would produce wrong results in this
-repository. They are not optional.
+### 2.0 Canonical role files and host adapters
 
-### 2.0 The role definition files
+This workflow separates **interactive/stateful session roles** from **stateless
+direct-call gates** (§2.17):
 
-Each role has a dedicated **canonical** definition file under
-`roles/<role>.md` — `worker`, `diff-reviewer`, `advisor`, `planner`,
-`math-reviewer`, `math-referee` — mirroring this protocol with the role's
-read order, writes, wrappers, and discipline. **If you are running as one
-of these roles, read your definition file FIRST**, immediately after this
-file; it is prefix-stable and cacheable. The canonical files are
-version-controlled and travel with the clone — the workflow does not
-assume any particular agent host.
+| Canonical File | Seat | Mode | Purpose |
+|---|---|---|---|
+| `roles/orchestrator.md` | `orchestrator` | Session | Runs the round loop, invokes direct-call gates, lands mechanical status/log updates |
+| `roles/planner.md` | `planner` | Session | Offline compiler: compiles `SPEC.md` rounds, owns `STATE` and `BACKLOG`, then terminates |
+| `roles/test-creator.md` | `test-creator` | Session | Authors frozen acceptance gates under `gates/` before worker execution |
+| `roles/worker.md` | `worker` | Session | Executes the Part 1 TDD loop against frozen gates |
+| `roles/advisor.md` | `advisor` | Session | On-demand interactive Q&A, sanity checks, and empirical spot verification |
+| `roles/theorist.md` | `theorist` | Session / Direct-call | Mathematical derivation, theoretical synthesis, and cross-model claim review |
+| `roles/diff-adjudicator.md` | `diff-adjudicator` | Direct-call rubric | Stateless `PASS`/`FAIL` adjudication of a candidate patch against criteria |
+| `roles/math-reviewer.md` | `math-reviewer` | Direct-call rubric | Stateless formal verification of derivations, formulas, tolerances, and core-math diffs |
 
-**Host adapters.** An agent host that discovers agent files from its own
-private directory (goose: `.agents/agents/<role>.md`, a custom agent with
-a `name:` frontmatter; global agents live at `~/.agents/agents/`) gets a
-**thin pointer adapter** there — a pointer to the canonical file, never a
-copy. goose reads `AGENTS.md` itself as a context file
-(`CONTEXT_FILE_NAMES` defaults to `["AGENTS.md", ".goosehints"]`), so only
-`roles/<role>.md` needs the pointer. Adapter directories are gitignored
-host state, like the rest of the host's local configuration. The same
-pattern applies to any other host (a system prompt snippet, a launcher, a
-`CLAUDE.md`-style entry point): point at `roles/<role>.md`; do not
-duplicate it. Three things stay true and must
-not be "cleaned up":
+Two additional direct-call gates — **`plan-reviewer`** and **`test-validator`**
+— have no separate session file because they are single-shot, tool-less API
+calls fully specified by §2.16–§2.17.
 
-- **This file (AGENTS.md) remains the authoritative protocol.** Any rule
-  that exists only in a definition file or adapter is a convenience
-  restatement, not the rule.
-- **The role definitions do not grant anything.** Scope, standing, and
-  authorization live in the rules below (§2.8 rules 3–6b) and in the active
-  SPEC round — no definition file or adapter ever widens its role's write
-  scope or standing.
-- **One source per role.** If a host requires its own file, it points at
-  the canonical one; content is never duplicated. A drifted copy is worse
-  than no definition at all (the duplicated-default hazard class, §2.4
-  Hazard 1).
+**Read order:** When running as a session role, read `AGENTS.md` FIRST, then
+your canonical `roles/<role>.md`, then `docs/STATE-OF-THE-PROJECT.md`, then
+your active input channel.
 
-### 2.1 `SPEC.md` exists — read it first
+**Host adapters:** If your agent host discovers role prompts from a private
+directory (e.g., `.agents/agents/<role>.md`), place only a **thin pointer**
+there pointing to `roles/<role>.md` for session roles only (never for
+direct-call gates). Three invariants hold unconditionally:
 
-`SPEC.md` at the repo root holds the current milestone list. Read it before
-starting any milestone-driven run. If it is absent, either create it (see
-§2.6 for the required format) or — if the task is exploratory rather than
-milestone-driven — **do not use the Part 1 protocol**; use the research
-workflow in §2.7 instead.
+- `AGENTS.md` is the authoritative protocol; role files are cacheable
+  convenience summaries.
+- No role file or host adapter ever widens a role's write scope or rank.
+- Never duplicate canonical role text into a host adapter (Hazard 1).
 
-Do not invent milestones. If `SPEC.md` is absent and the task is not
-milestone-shaped, say so and stop.
+### 2.1 `SPEC.md` and compaction
 
-**SPEC.md is compacted on a schedule (§2.13):** closed rounds live in its
-summary block (one line per milestone, with commits); the active rounds are
-verbatim. Full historical text: `git log SPEC.md`. The current state is in
-[docs/STATE-OF-THE-PROJECT.md](docs/STATE-OF-THE-PROJECT.md) — read that
-first, not old round text.
+`SPEC.md` holds the active milestone list. Read it before any milestone-driven
+work. If the task is exploratory rather than milestone-shaped, use the research
+workflow in §2.7 instead of Part 1.
 
-### 2.2 Environment — every command needs the wrapper
+Closed rounds in `SPEC.md` are compacted on a schedule (§2.13) into one-line
+summary rows carrying commit hashes; the active round remains verbatim.
 
-The protocol's bare test commands will fail or lie without the environment
-set up (thread pinning for reproducibility, import paths, bytecode/cache
-isolation). **Never retype the prefix by hand** — use `bin/tw-test` and
-`bin/tw-suite`, which bake it in. Adapt the wrappers in `bin/` once, at
-adoption time, to your project's requirements.
+### 2.2 Environment wrappers
 
-### 2.3 The "no global test run" rule has one exception
+Never type environment prefixes or raw test commands by hand. Use the wrappers
+in `bin/` (adapted once at project adoption):
 
-Rule 3 forbids a global test run inside the milestone loop. That is correct
-for the inner loop. But **before committing any change that touches code**
-(or tests, tooling, or build config), run the full suite once via
-`bin/tw-suite`.
+- `bin/tw-test <target>` — targeted tests with pinned environment + `--lf` guard.
+- `bin/tw-suite` — full test suite for the pre-commit gate (§2.3).
+- `bin/tw-commit "<message>" "<role(model)>"` — guarded commit wrapper (§2.5, §2.15).
+- `bin/tw-review-diff <rev-range> [criteria.md]` — diff-only adjudication packet.
 
-**The code-touch scope:** the full-suite gate applies to changes that touch
-code. **An agent that does not modify code does not need to re-run the test
-suite** — documentation-only commits commit without it. The targeted test
-commands still apply when a documentation change asserts test behaviour, and
-the suite still gates every release boundary regardless of what changed in
-between. The current baseline count lives in STATE §7 (the figure moves; the
-state report is the source of truth). A change that breaks an unrelated test
-is a regression, and the targeted loop will not catch it.
+### 2.3 Full-suite pre-commit gate (code-touch scope)
 
-### 2.4 Known hazards — read before touching code
+Rule 3 forbids global test runs inside the inner TDD loop, but **before
+committing any change that touches code, tests, tooling, or build config**, run
+`bin/tw-suite` once and confirm zero regressions against the baseline in
+`docs/STATE-OF-THE-PROJECT.md` §7.
 
-These are real failure classes, each first observed as an actual incident.
-The register grows by incident; an entry is never deleted, only corrected by
-a dated annotation. **When you create a new hazard entry, name the file, the
-location, the failure, and the fix.** Grep for the parameter, never trust a
-table — including this one.
+**Code-touch scope:** Pure documentation commits (channels, specs, reports) do
+not require re-running `bin/tw-suite`, except at release/round boundaries or
+when a documentation edit asserts test behavior.
 
-<!-- Seed the register with your project's first incidents. The classes
-     below generalize; expect to instantiate each within your first weeks. -->
+### 2.4 Generic hazard register
 
-**Hazard 1 — duplicated constants/defaults across call sites.**
-A default duplicated in N places drifts in the N+1th. Single-source every
-constant that more than one module references; grep for the name before and
-after any change.
+The register grows by real project incidents. Never delete an entry; correct
+entries only with dated annotations. Always grep for a parameter across the
+tree rather than trusting any table.
 
-**Hazard 2 — result staleness and provenance.**
-Benchmark/computed results are only valid for the code revision that
-produced them. Before quoting any number: compare the commit time of the
-relevant change against the result file's mtime, and re-derive headline
-numbers from committed files rather than quoting memory or old reports.
+- **Hazard 1 — Duplicated constants/defaults:** Any default duplicated across
+  modules will drift. Single-source constants and grep before and after edits.
+- **Hazard 2 — Result staleness and provenance:** Numbers are valid only for
+  the revision that produced them. Verify commit time vs. artifact mtime and
+  re-derive headline numbers from committed artifacts.
+- **Hazard 2b — Inertness must be measured, not argued:** Call-graph reasoning
+  is not proof that a change is non-binding. Re-run a matched subset and diff.
+- **Hazard 2c — Reproduce with the recorded configuration:** Read the config
+  recorded in the artifact, not code defaults. Account for non-deterministic
+  components with explicit tolerances and pre-change baselines.
+- **Hazard 3 — Silent numeric floors and clamps:** Every floor, clip, and
+  tolerance is a binding constraint until measured otherwise; paired thresholds
+  (e.g., variance floor and stopping tolerance) must move together.
+- **Hazard 4 — Misdiagnosed ceilings:** Distinguish true fixed points,
+  Hazard-3 numeric floors, and geometric/algorithmic bottlenecks before editing.
+- **Hazard 5 — Execution-blocking configurations:** Constructor-valid configs
+  that crash at runtime (stale kwargs, singular matrices needing `pinv`,
+  mismatched rank clamps) hide in zero-coverage classes.
+- **Hazard 6 — Direction-dependent logic:** Comparisons, sorts, and penalties
+  defaulting to minimization silently invert under maximization. Always test
+  both directions.
+- **Hazard 7 — Mirrored vector/scalar implementations:** Vectorized paths
+  diverge from scalar references at boundary clamps. Test parity at boundaries.
+- **Hazard 8 — Silently dead parameters:** Clamps or fallbacks that make a
+  documented argument a no-op are bugs. Verify the parameter reaches outputs.
+- **Hazard 9 — Telemetry dropped at return sites:** Added result fields are
+  easily omitted at secondary return statements, and per-run counters initialized
+  in `__init__` accumulate across calls. Grep every return site.
+- **Hazard 10 — Single-element checks:** Indexing `[0]` checks only the first
+  element of a multi-item constraint or collection. Verify full-collection scope.
+- **Hazard 11 — Documented flags that are never read:** A stored option with no
+  behavioral effect is dead code. Grep every reader and pin reachability.
+- **Hazard 12 — Output truncation:** Hard completion limits silently truncate
+  large file writes, edits, and channel appends (§2.11).
+- **Hazard 13 — Non-isometric frame / manifold transport:** Moving a vector,
+  covariance, or whitened state across changing local coordinate frames without
+  an isometric/orthogonal transport (e.g., polar factor) injects spurious
+  distortion that breaks calibration of downstream statistics or gates.
 
-**Hazard 2b — "this fix is not binding" must be verified, not argued.**
-Reasoning from the call graph is not evidence that a change cannot affect a
-result. To claim inertness, re-run a matched subset and compare. Corollary:
-a fix can be inert for the headline but not for the gaps.
+<!-- Append project-specific hazards below (file:line, failure, fix, lesson). -->
 
-**Hazard 2c — reproduce with the *recorded* configuration.**
-Verification runs must read the config recorded in the result artifact, not
-the code defaults. And some components are not bitwise reproducible (GPU
-nondeterminism, solver warm starts): compare those at an appropriate
-relative tolerance, and compare the *pre-change* code the same way before
-declaring a regression.
+### 2.5 Git identity, trailers, and shared-index commits
 
-**Hazard 3 — silent numeric floors and clamps.**
-Every floor, clip, tolerance, and default cap is a binding constraint until
-measured otherwise; paired constants that must agree (e.g. a covariance floor
-and its stopping threshold) must be changed together or not at all. A comment
-claiming two values are "identical" is true only until another masked
-constraint changes.
-
-**Hazard 4 — misdiagnosed ceilings.**
-A performance plateau can be a true fixed point of the mechanism, an
-artefact of a Hazard-3 floor, or a different limit entirely (e.g. direction
-finding vs conditioning). Do not "fix" a ceiling without first identifying
-which one it is; the fixes are orthogonal.
-
-**Hazard 5 — execution-blocking configurations.**
-Configurations that pass constructor validation and then crash (stale
-kwargs, rank-deficient linear algebra needing `pinv`, duplicated clamps
-between caller and callee). Zero-coverage classes are where these live.
-
-**Hazard 6 — direction-dependent logic.**
-Any comparison, sort, or penalty that assumes minimization silently inverts
-for `maximize=True`. Whenever you touch one, check whether it needs to
-branch on the direction flag. The minimizer path is the default everywhere,
-so these bugs are invisible until the maximizing path is tested.
-
-**Hazard 7 — mirrored vector/scalar implementations.**
-When a vectorized path mirrors a scalar reference, the two disagree at
-boundary conditions (clamping just below a ceiling vs unconditionally).
-Test them against each other at the boundary, not just in the interior.
-
-**Hazard 8 — silently dead parameters.**
-`reg = max(1e-8, requested)` makes `requested=0` a no-op; a documented
-parameter that cannot take effect is a bug, not a default. Verify the
-parameter actually reaches the output.
-
-**Hazard 9 — telemetry dropped at return sites.**
-A field omitted from a return object silently defaults; per-run counters
-reset in `__init__` instead of at the top of the run method accumulate
-across runs. When you add a result field, grep **every** return site.
-
-**Hazard 10 — checks that only look at one element.**
-Indexing `[0]` of a per-item list tests item 0 only (e.g. one constraint of
-many). Ask whether the check should span all items.
-
-**Hazard 11 — documented flags that are never read.**
-A stored-and-documented option that never changes behaviour is the same bug
-class as Hazard 8. Grep for the flag's uses before assuming it works.
-
-<!-- Append your project's specific hazards below this line, numbered onward.
-     Format: what happened, where (file:line), why, the fix, the lesson. -->
-
-### 2.5 Git
-
-Commits require a repo-local identity workaround and the role trailers. Use
-the wrapper — never hand-assemble the identity flags:
+Always commit through `bin/tw-commit`:
 
 ```bash
-bin/tw-commit "<message>" "<role>(<model>)"
+TW_COMMIT_PATHS=/tmp/my_paths.txt bin/tw-commit "<message>" "<role>(<model>)"
 ```
 
-The wrapper's **role argument is required** — a roleless invocation fails
-closed before anything is committed (§2.15; the old `unspecified` fallback
-could never satisfy the trailer guard, and its failure misreported the
-cause — Hazard 8/11).
+- The second argument (`<role>(<model>)`) is **required**; roleless calls fail
+  closed before git runs.
+- Every commit carries both a `Role: <role>(<model>)` body line and a matching
+  `Co-authored-by: <host> <role>(<model>)` trailer, cross-checked by
+  `guard_commit_trailer`.
+- Whenever multiple sessions may share the working tree, set `TW_COMMIT_PATHS`
+  to a file listing the exact repo-relative paths owned by this commit.
+  `bin/tw-commit` validates the claim via `guard_staged_scope` and commits with
+  `git commit --only -- <paths>`, leaving other sessions' staged index entries
+  untouched.
 
-Every commit message carries **both** trailers (the owner's convention):
+### 2.6 Required `SPEC.md` format and decomposition norm
 
-- a `Role: <role>(<model>)` line in the message body — the machine-readable
-  role attribution, so *who produced* each commit is recoverable from
-  `git log` alone;
-- a final `Co-authored-by: goose <role>(<model>)` trailer — the signature,
-  recording the agent and the model that did the work.
-
-The two must **agree** (same role, same model): the `commit-trailer` guard
-(§2.15) cross-checks the wrapper's role argument against the message's
-`Role:` line at commit time. Angle brackets above are placeholder notation;
-the real trailer carries no brackets and no host suffix.
-
-### 2.6 Required `SPEC.md` format
-
-If you create `SPEC.md`, each milestone must name its files and its exact
-test command, or the Part 1 protocol cannot be followed:
+Every milestone in `SPEC.md` must specify:
 
 ```markdown
-## Milestone 3 — Fix the low-rank floor
+## Milestone N — <Title>
 
-**Files:** {{package}}/optimizers/base.py
-**Test:** bin/tw-test tests/test_cross_entropy.py -q
-**Done when:** the low-rank floor matches the full-covariance floor and the
-targeted test passes.
+**Files:** `<repo-relative paths>`
+**Gate:** `gates/R<NN>/m<NNN>/test_gate.py` (`RED-first` | `GREEN-baseline`)
+**Test:** `bin/tw-test <target>`
+**Done when:** <observable, testable completion condition>
 **Status:** pending
 ```
 
-**The step-by-step norm.** The milestone header above is the *minimum*. For
-any milestone that implements, wires, or measures a change — not for pure
-documentation or triage items — the planner MUST also provide a **task
-decomposition**: ordered sub-tasks (Task N.1, N.2, ...), each in the same
-Files / Test / Done when / Status format, each gating the next. The purpose
-is to **minimize the worker's room for error**: the worker executes; the
-planner has already made the sequencing decisions. Each sub-task must
-carry, where applicable:
+For implementation, wiring, or measurement milestones, the planner must include
+an ordered task decomposition (`Task N.1`, `Task N.2`, ...) specifying where
+applicable: **Controls** (bit-identity and reachability pins), **Tests**,
+**Markers / veto floors**, **Hazard callouts**, and **Provenance requirements**.
 
-- **Controls** — the pins and invariants that prove the change is wired and
-  inert when it must be (bit-identity patterns; flag-reachability checks).
-- **Tests** — the exact targeted command, and what its pass/fail means (a
-  red pin that turns green; a bit-identity assertion; a dry-run assertion —
-  never "inspection alone").
-- **Markers to observe** — the intermediate quantities that say the task is
-  on track, and the values that would falsify the approach (veto floors).
-- **Hazard callouts** — the named hazard classes the task touches.
-- **Provenance requirements** — what the report must record (script,
-  revision, CLI, config, result files) so the log-completeness gate holds.
+### 2.7 Empirical research workflow (non-TDD mode)
 
-A milestone compiled without the decomposition, where the norm applies, is
-an incomplete compile — the diff reviewer may gate it back to the planner on that
-basis alone.
+Use Part 1 only for spec-driven fixes and implementations. For exploratory
+empirical research (running comparisons, diagnosing mechanisms, testing
+hypotheses):
 
-### 2.7 When *not* to use the Part 1 protocol
+- Broad reading is permitted and required to verify provenance (Hazard 2).
+- The deliverable is an artifact/report with explicit caveats, not a green test.
+- Negative results are recorded with the same rigor as positive results.
 
-The Part 1 protocol is designed for **fixing known failures against a
-spec**. It is actively harmful for the other mode of work: **empirical
-research** — running experiments, comparing implementations, interpreting
-results. In research mode:
+### 2.8 Role routing, capability tiers, and single-owner channels
 
-- Reading broadly *is* required — you cannot interpret a result without
-  knowing which code produced it (Hazard 2).
-- There is no "passing test" that means "done". The deliverable is a report
-  with honest caveats, not a green checkmark.
-- Negative results are results. Record them.
+Assign models by **capability tier**, never by hardcoding vendor/model IDs into
+protocol prose. Replace these four tier placeholders once at adoption time:
 
-If the task is "run this comparison and tell me what happened", use the
-research workflow, not the TDD loop.
-
-### 2.8 Agent cost protocol
-
-This project runs a multi-role workflow (owner / planner / worker /
-diff reviewer / advisor, plus the optional math pair). The measured cost levers,
-from the origin project's usage audit:
-
-- **Rate asymmetry:** a cached planner token can cost 40× a cached worker
-  token; a diff reviewer token ~12×. Prompt trimming and input discipline on the
-  judgment roles is the highest-leverage cost work.
-- **Reasoning runaways:** unbounded reasoning under a "max" default effort
-  burned the single largest worker cost line. Pin reasoning effort
-  explicitly for every role (rule 8) and route runaway-prone work to
-  non-reasoning models.
-- **Review read overhead:** a diff reviewer fed the codebase spent 98% of its
-  cost on input reads at a ~950:1 read:output ratio. Diff-only ingestion
-  (rule 3) is the fix.
+| Tier Placeholder | Intended Capability | Roles Using This Tier |
+|---|---|---|
+| `{{TIER_FAST}}` | Fast, low-latency execution | `worker`, `advisor` |
+| `{{TIER_MID}}` | Reliable structured control / coordination | `orchestrator`, `test-validator` |
+| `{{TIER_STRONG}}` | Strong code & test synthesis / adjudication | `test-creator`, `diff-adjudicator`, `plan-reviewer` |
+| `{{TIER_FRONTIER}}` | Frontier mathematical & architectural reasoning | `planner`, `math-reviewer`, `theorist` |
 
 Rules for all agents:
 
-1. **Use the wrapper scripts.** The worker MUST invoke `bin/tw-test`
-   (targeted tests), `bin/tw-suite` (the full-suite pre-commit gate), and
-   `bin/tw-commit` (identity + trailers). Inside a milestone prefer
-   `bin/tw-test <node>`; reserve `bin/tw-suite` for the pre-commit gate.
-   The wrappers are also where the executable protocol guards are wired
-   (§2.15) — the high-frequency rules are executed, not just documented,
-   and the wiring is pinned by a hermetic test suite.
+1. **Use the wrappers (`bin/tw-*`).** Never bypass the environment prefix or
+   runtime guards.
+2. **Single-owner, append-only inter-agent channels.** Every stable channel has
+   exactly one owner (`tools/ownership_map.py`) and grows by append so prompt
+   prefixes remain cacheable:
 
-2. **Stable, append-only inter-agent files.** **Each inter-agent file has
-   exactly ONE owner and can only be written by its owner.** A role may own
-   more than one file; a file never has two owners. The channels:
-
-   | channel | owner | purpose |
+   | Channel | Owner | Purpose |
    |---|---|---|
-   | `SPEC.md` | planner | the milestone register (planner → worker) |
-   | `docs/STATE-OF-THE-PROJECT.md` | planner | the situation report |
-   | `docs/BACKLOG.md` | planner | deferred items + write-offs |
-   | `docs/REVIEW_LOG.md` | diff reviewer | diff reviewer → planner (gate verdicts) |
-   | `docs/WORKER_LOG.md` | worker | worker → diff reviewer (handoffs) |
-   | `ADVISOR_NOTES.md` | advisor | advisor → planner/diff reviewer (findings) |
-   | `docs/IDEAS-REVIEWER.md` | diff reviewer | diff reviewer's untested ideas |
-   | `docs/IDEAS-ADVISOR.md` | advisor | advisor's untested ideas |
-   | `docs/INVARIANTS.md` | owner-approved | the contract register |
-   | `math/MATH-REVIEW.md` (opt.) | math reviewer | the formal math channel |
-   | `docs/MATH-REFEREE.md` (opt.) | math referee | the low-cost math screen |
+   | `SPEC.md` | `planner` | Active milestones and closed-round summaries |
+   | `docs/STATE-OF-THE-PROJECT.md` | `planner` | Situation report and current baseline |
+   | `docs/BACKLOG.md` | `planner` | Deferred items and evidenced write-offs |
+   | `docs/ORCHESTRATOR_LOG.md` | `orchestrator` | Round execution ledger and gate dispatch record |
+   | `docs/REVIEW_LOG.md` | `orchestrator` | Mechanical index of direct-call adjudication verdicts |
+   | `docs/WORKER_LOG.md` | `worker` | Milestone handoffs, test logs, and reservations |
+   | `ADVISOR_NOTES.md` | `advisor` | Interactive Q&A findings and empirical spot checks |
+   | `docs/IDEAS-REVIEWER.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design |
+   | `docs/IDEAS-ADVISOR.md` | `advisor` | Untested ideas and falsifiers from Q&A |
+   | `docs/INVARIANTS.md` | owner-approved | Contract register with executable witnesses |
+   | `math/MATH-REVIEW.md` | `math-reviewer` | Formal math gate verdicts (optional) |
 
-   All keep stable paths and grow by **append** so each agent's prompt
-   prefix stays cacheable across cycles. Dated `docs/reports/YYYY-MM-DD-*.md`
-   names are for one-off artefacts (snapshots, single analyses) and are
-   referenced from the stable files, never edited. When a channel exceeds
-   ~50k tokens, compact it (§2.13).
-
-3. **Diff reviewer: diff-only ingestion, batched gates.** The diff reviewer must NOT
-   be fed the full codebase, broad file trees, or large test logs — only
-   the `git diff` + the milestone's acceptance criteria, returning a binary
-   PASS/FAIL with line-level critiques. Trigger **once per completed
-   milestone**, batched (never mid-milestone, never casual Q&A). Gates
-   committed diffs only (§2.10); commits only its own REVIEW_LOG entries.
-
-4. **Planner: offline compiler, minimal input context.** NEVER feed it raw
-   codebase dumps, test logs, or large data files — the worker summarizes.
-   It compiles the multi-milestone `SPEC.md` and terminates; it is NOT
-   polled while the worker executes (re-invoke at batch closes or on an
-   escalated blocker; never for interactive chat). It owns SPEC, STATE, and
-   BACKLOG. The phantom-hash-prevention duty (verify `git cat-file -t`
-   before citing a commit) is the planner's.
-
-5. **Worker: output and loop containment.** The execution loop (TDD,
-   implementation, test running, data crunching) — read your role definition
-   first. The wrappers, JIT reading, bounded reasoning, chunked large
-   writes with tail verification, either-verdict honesty, and the
-   WORKER_LOG entry per milestone.
-
-6. **Interactive Advisor: dedicated low-cost Q&A role.** For short
-   questions, sanity checks, hypothesis exploration, and data checks. It
-   answers and verifies; it does NOT compile SPEC.md, run PASS/FAIL gates,
-   or execute the TDD loop — and it obeys the provenance rules. Do NOT
-   route interactive Q&A to the planner or diff reviewer.
-
-6a. **Math Reviewer (optional; math-heavy projects): the formal math gate.**
-    Pre-execution checks of every SPEC compile carrying a formula,
-    derivation, numeric freeze, floor, tolerance, or update rule;
-    back-verification of shipped math; the derivation queue. Writes only
-    its own workspace; everything else reaches the tree as *proposals*.
-    Casual math Q&A goes to the advisor, not the math reviewer.
-
-    **The sole route to the math reviewer is the math referee (rule 6b):**
-    no other role forwards to it directly. Other roles' math doubts
-    become one-line pointers in their own channels (never writes
-    into `math/`), which the referee triages and forwards when
-    warranted.
-
-6b. **Math Referee (optional): the low-cost math screen.** A screening
-    layer in front of the math reviewer: pre-screens math-bearing diffs,
-    returns PASS / FAIL / ESCALATE with risk class, cited equations, and a
-    falsifiable witness — **advisory only**; it never authorizes execution
-    and never downgrades a mandatory escalation. **It is the sole
-    forwarder to the math reviewer:** every item — a pointer-channel
-    math doubt, a derivation-queue entry, a math-bearing diff —
-    reaches the math reviewer only through this screen; no other
-    role routes items there. Formal gate authority stays with the
-    math reviewer unless the owner rules otherwise.
-
-7. **Prefix stability for KV cache reuse.** Keep static context at the top
-   of the prompt (`AGENTS.md` → `SPEC.md` → `STATE` → active task). Avoid
-   inserting dynamic volatile strings (timestamps) before static content.
-
-8. **Pin `reasoning_effort` explicitly for every role.** Models that default
-   to `max` reasoning make runaway reasoning the dominant cost line. Every
-   role's session configuration must set it explicitly — `low`/`medium` for
-   routine execution (worker, advisor), `high` for judgment roles
-   (planner, diff reviewer, math pair) — and never rely on the provider default.
-
-9. **Model routing is scoped by diff, not by project.** The routing
-   decision is made on the `git diff` under review:
-   - **Default:** all roles keep their assigned models.
-   - **Escalate the oracle, not the kernel:** when a milestone's red-pin
-     tests or verification probes cover numerical behaviour (floors,
-     tolerances, precision targets), the *test authorship and probe
-     verification* may be routed to the strongest available model.
-     Generation stays on the worker.
-   - **Escalate review of core-math diffs:** if a diff touches
-     update-rule/numerical-core code, it is routed through the math
-     referee, which forwards it to the math reviewer for the second
-     pass on that diff alone (the referee is the only route to the
-     math reviewer — rule 6b) — diff-only, so the cost stays bounded.
-   - **Diff classification heuristic (the cheap routing signal).** A ~50-line
-     check on the diff decides escalation: (a) edits under the numerical
-     core; (b) adds/edits a float literal, tolerance, floor, or clip; (c)
-     touches a comparison, sort, or penalty branch (Hazard 6); (d) adds/edits
-     a constructor default (Hazard 1/8). No escalation for docs, harness, or
-     data changes.
-   - **Measure before making binding:** any routing change is validated
-     against usage logs (cost per successful task) before it becomes a
-     standing rule.
+3. **Test creator (`roles/test-creator.md`):** Authors standalone acceptance
+   gates under `gates/` from the approved `SPEC.md` BEFORE the worker starts.
+   Never edits production code.
+4. **Planner (`roles/planner.md`):** Offline compiler. Ingests concise
+   summaries, compiles `SPEC.md` (which must pass `plan-reviewer`), updates
+   `STATE`/`BACKLOG`, and terminates. Never executes milestones or chats.
+5. **Worker (`roles/worker.md`):** Executes the Part 1 TDD loop against frozen
+   gates. Cannot modify `gates/` (`guard_ownership` refuses).
+6. **Advisor (`roles/advisor.md`):** On-demand Q&A and empirical verification.
+   Never compiles specs, executes milestones, or issues formal gate verdicts.
+7. **Prefix stability:** Keep static context (`AGENTS.md` → `roles/<role>.md` →
+   `STATE` → `SPEC`) ahead of volatile content for KV-cache reuse.
+8. **Explicit reasoning-effort pinning:** Pin reasoning effort per role in your
+   host configuration (`low`/`medium` for routine execution and coordination,
+   `high` for planning, gate authorship, adjudication, and mathematical review)
+   instead of relying on unbounded provider defaults.
+9. **Diff-scoped escalation:** Route core numerical/mathematical diffs (edits
+   to update rules, numeric floors/tolerances, comparison branches, or default
+   constants) to the `math-reviewer` direct-call gate. Do not escalate pure
+   documentation or formatting diffs.
 
 ### 2.9 Line-by-line itemization protocol
 
-When the owner requests a **line-by-line itemization** (or an equivalent
-deep-read deliverable), the planner does **not** perform the deep read
-(§2.8 rule 4) and the diff reviewer is **not** fed the codebase (§2.8 rule 3).
-Instead:
+When a deep codebase audit is requested:
+1. `planner` defines the audit checklist, verification probes, and output schema
+   without reading the full tree.
+2. `worker` executes the deep read and emits the evidenced itemization report.
+3. `diff-adjudicator` gates the report and committed pins against the checklist.
 
-1. **Planner emits the instruction set, not the itemization** — what to
-   examine, how to verify each item (probe, red-pin test, grep — never trust
-   a table), and the output format, without line numbers or content claims
-   it has not been handed.
-2. **The worker performs the deep read and produces the itemization**,
-   resolving exact locations and running the verification probes with
-   empirical evidence per item.
-3. **The diff reviewer gates the findings, diff-only** — the worker's report +
-   triage table + committed pins, not the codebase.
+### 2.10 Commit ownership, rank precedence, and handoff discipline
 
-This keeps the expensive roles on judgment, not ingestion.
+1. **One deliverable, one commit, one owner.** Each role commits its own work.
+   `tools/ownership_map.py` is the single source of truth for `OWNED`,
+   `SHARED`, and `UNMAPPED` paths.
+1a. **Rank-graded ownership (`guard_ownership`):** A role may commit another
+   role's `OWNED` path only from a **strictly higher rank** (logged to
+   `.tw_guards.log`; the lower-ranked owner notes disagreements on its own
+   channel and escalates to the owner). Equal-or-lower crossings refuse
+   (exit 2) unless authorized via `TW_OWNERSHIP=1` + non-empty
+   `TW_OWNERSHIP_REASON`. Unknown roles fail closed (rank 0).
+2. **Handoff is an explicit state:** End every turn either with deliverables
+   committed and a channel handoff entry, or with an explicit path reservation.
+3. **Shared-index isolation:** In multi-session trees, always pass
+   `TW_COMMIT_PATHS` so `bin/tw-commit` validates the claim and commits with
+   `--only`, never sweeping another session's staged files.
+4. **Role attribution:** Both `Role:` and `Co-authored-by:` trailers are
+   mandatory (§2.5).
 
-### 2.10 Commit ownership and handoff discipline
+### 2.11 Output truncation containment
 
-1. **Each role commits its own deliverables.** A role never commits another
-   role's uncommitted work.
-2. **Handoff is a state, not an action.** A role's turn ends with either
-   (a) all deliverables committed and a handoff note recorded in its
-   channel, or (b) an explicit "work in progress, do not touch `<paths>`"
-   reservation. Downstream roles must check `git status` and the latest
-   handoff note before acting on another role's files.
-3. **The diff reviewer gates on committed diffs only.** If the material to gate
-   is uncommitted, the diff reviewer waits for the worker's handoff note; it
-   does not commit on the worker's behalf to make the diff exist.
-4. **One deliverable, one commit, one owner.** Edits to a deliverable are
-   returned to the author role to commit, not committed by the editor.
-5. **Role attribution in commit messages** — the `Role:` body line and the
-   `Co-authored-by` trailer, per §2.5.
+Completion caps can silently truncate large writes or tool payloads:
+- Chunk file writes over ~150 lines into smaller edits.
+- Verify the tail of any newly written file or channel append before testing
+  or committing.
+- If a response ends early, state so explicitly and re-emit the remainder.
 
-### 2.11 Output truncation is a hazard — treat it as one
+### 2.12 Verify the *before* distribution
 
-Agent sessions may run under a hard completion cap (the origin host set
-`max_output_tokens: 8192` while the model advertised 524,288 — real, not a
-no-op). A truncated response is not always obviously truncated, in
-descending severity:
-
-1. **A truncated file write** — the tool may report success on a file cut
-   mid-statement. **After any large write, verify the tail of the file**
-   before running tests. A file that ends mid-statement is the signature.
-2. **A truncated code block in a reply** — prose reads complete, code stops
-   early. Never copy a block into a file without checking where it ends.
-3. **A truncated tool-call argument** — long edit payloads are the most
-   likely to be cut. Prefer several small edits over one large one.
-4. **A truncated channel append** — a document that ends mid-table or
-   mid-sentence. Check the tail after appending to any stable channel.
-
-**Rules:** budget output, not just reasoning (the cap is shared); chunk
-writes over ~150 lines into successive calls; verify after writing, before
-testing; if a response looks like it ended early, say so and re-emit the
-remainder — a silently-truncated deliverable that gets committed is worse
-than a re-run. The cap is a *session/host setting, not a repository
-property*; the rules are cheap enough to follow unconditionally.
-
-### 2.12 Check the *before* distribution, not just the after
-
-When a containment or a metric change "works", verify it constrained the
-thing you meant to constrain. (Origin incident: the output cap bounded
-visible output, while reasoning tokens were a separate budget — the runaway
-class it targeted was unaffected; the maximum visible completion had
-exceeded the cap exactly once, ever.) A metric that *looks* like it moved
-can be unrelated to the mechanism you tried to contain.
+Whenever a containment rule, filter, or optimization appears to improve a
+metric, inspect the **pre-change** distribution to confirm the change actually
+constrained the intended mechanism rather than an unrelated artifact.
 
 ### 2.13 Channel compaction schedule
 
-The append-only rule (§2.8 rule 2) would grow channels without bound;
-compaction is **scheduled, not only triggered**:
-
-1. **Cadence: daily during active rounds; weekly minimum during quiet
-   periods.** At each boundary the planner checks channel sizes and
-   compacts any past ~50k tokens (compaction is cheapest done early).
-2. **Ownership and witnessing:** the owning role compacts its own channel;
-   the planner compacts SPEC.md, refreshes STATE, and owns all BACKLOG
-   writes. **A compaction is an authored write and is never unwitnessed:**
-   another role witnesses the summary block against the record (every claim
-   cites a commit that exists; superseded content marked, never deleted; no
-   open milestone or pending decision lost; statuses match the artifacts),
-   and the diff reviewer gates the witness verdict.
-3. **What compacts:** closed milestones/rounds collapse into a summary
-   block (one line per milestone: number, status, commit, one-line
-   outcome); **open milestones, pending decisions, and the active round
-   stay verbatim.** Dated report files never compact — they are immutable
-   snapshots; full text is always recoverable from git history.
-4. **STATE refreshes on the same cadence:** re-dated and re-pointed at each
-   compaction checkpoint so a cold-starting agent reads current state.
-
-A compaction legitimately rewrites channel lines, which the `append-only`
-guard would otherwise flag: exempt it at the wrapper with `TW_COMPACTION=1`
-and `TW_COMPACTION_REASON=<one line>` — an empty reason exits 2, and the
-exemption is recorded to `.tw_guards.log` (§2.15).
+- **Cadence:** Daily during active rounds; weekly minimum otherwise; compact
+  any channel exceeding ~50k tokens.
+- **Process:** The owning role collapses closed rounds/entries into one-line
+  summary rows citing verified commit hashes; active rounds and open decisions
+  stay verbatim.
+- **Witnessing & guard exemption:** A second role witnesses the compacted block
+  against git history (no open item lost, every hash exists). Commit with
+  `TW_COMPACTION=1` and non-empty `TW_COMPACTION_REASON` (logged to
+  `.tw_guards.log`).
 
 ### 2.14 Extended-work scheduling
 
-When the owner announces an absence and asks for **extended work**, the
-diff reviewer dimensions the queued milestone set to the stated duration and
-hands the planner a compile input; the planner compiles it into `SPEC.md`
-as one round. The queue runs **quickest-first**, so a partial run leaves a
-closed, committable deliverable at every stop. Each milestone is
-independently committable and independently gated; the worker proceeds
-autonomously through the ladder and **stops at the owner's return**. The
-diff reviewer batches the gates at batch close.
+For unattended multi-milestone runs, compile milestones **quickest-first** so
+every intermediate stop is independently gated and committable. Each milestone
+completes its full gate-before-commit cycle before the next starts, and the
+loop halts cleanly at the owner's stop signal.
 
-### 2.15 Executable protocol guards (wrapper-level accident detection)
+### 2.15 Executable protocol guards
 
-The high-frequency protocol rules are **executed, not just documented**:
-`tools/protocol_guards.py` is wired into the `bin/tw-*` wrappers, and
-`tests/test_protocol_guards.py` (hermetic — throwaway git fixtures under
-`tmp_path`, no network, no project state) pins both the guards and their
-wiring. The closed guard set:
+`tools/protocol_guards.py` enforces high-frequency invariants at the `bin/tw-*`
+boundary, pinned by the hermetic suite `tests/test_protocol_guards.py`:
 
-| guard | wire site | catches |
+| Guard | Wire Site | Enforces |
 |---|---|---|
-| `ping` | CLI/tests only | wiring smoke — the module imports and answers |
-| `commit-trailer` | `bin/tw-commit` | missing/duplicated/disagreeing `Role:` vs `Co-authored-by:` trailers; `--role` vs message cross-check; `--message`/`--message-file` conflict |
-| `append-only` | `bin/tw-commit` | deletion of channel lines (§2.8 rule 2) in the staged diff |
-| `review-diff` | `bin/tw-review-diff` | a diff reviewer packet that is not diff + acceptance criteria (§2.8 rule 3) |
-| `lf` | `bin/tw-test` | `--lf` with no recorded failure (Part 1 step 4) |
-| `packet-hash` | `bin/tw-commit` | a frozen diff reviewer packet that drifted from its recorded hash (`TW_PACKET_MANIFEST`) |
+| `ping` | CLI / tests | Module import and CLI wiring smoke test |
+| `commit-trailer` | `bin/tw-commit` | Matching single `Role:` body line, `Co-authored-by:` trailer, and `--role` arg |
+| `append-only` | `bin/tw-commit` | Zero deletions in staged append-only channels (unless `TW_COMPACTION=1` + reason) |
+| `ownership` | `bin/tw-commit` | Rank-graded path ownership (`tools/ownership_map.py`) and optional `TW_LOCK_FILE` |
+| `staged-scope` | `bin/tw-commit` | Validated `TW_COMMIT_PATHS` claim for shared-index `--only` commits (no phantoms or half-renames) |
+| `packet-hash` | `bin/tw-commit` | Staged blob SHA-256 verification against `TW_PACKET_MANIFEST` (inert if unset) |
+| `review-diff` | `bin/tw-review-diff` | Packaging-time diff + criteria boundary for adjudication packets |
+| `lf` | `bin/tw-test` | `--lf` gated on recorded `.tw_last_failure` marker (inert without `--lf`) |
 
-**Scope — read before trusting the guards.** They are wrapper-level
-**accident detection**, not authorization: the caller self-declares its
-role, so a guard cannot prove who typed a commit, and a deliberate bypass
-(editing a wrapper, invoking git directly) is out of scope by design. Exit
-codes: `0` = pass, or an inert context (a guard invoked where it does not
-govern); `2` = detected violation, with a concrete remediation message. An
-unknown guard name exits `2` — a typo must not pass silently (Hazard 8).
+**Scope:** Guards provide wrapper-level **accident detection**, not security
+authorization. Exit `0` = pass or inert; exit `2` = violation or unknown guard
+name (fail-closed). Escape hatches (`TW_GUARDS_BYPASS`, `TW_COMPACTION`,
+`TW_OWNERSHIP`) reject malformed or reasonless invocations and log every use to
+`.tw_guards.log`.
 
-**Escape hatches are documented, validated, and logged:**
+### 2.16 Gate-before-commit execution chain
 
-- `TW_GUARDS_BYPASS=<comma-separated guard names>` bypasses named guards;
-  unknown/empty/malformed items are **rejected** (exit 2) — a hatch that
-  fails open is a dead guard.
-- `TW_COMPACTION=1` exempts `append-only` for a §2.13 compaction;
-  `TW_COMPACTION_REASON` carries the reason (empty exits 2) and the
-  exemption is appended to `.tw_guards.log` at the repo root (gitignored).
+Every implementation milestone follows a strict pre-commit gating pipeline so
+unreviewed or weak-test code never lands on the branch:
 
-**Adoption.** Keep `tests/test_protocol_guards.py` green — its wiring tests
-read the `bin/*` files and assert the guards are actually invoked (Hazard
-11: a documented guard that is never wired is dead code). Adapt `CHANNELS`
-in `tools/protocol_guards.py` if your channel set differs from the ten in
-§2.8 rule 2, and add `.tw_last_failure` / `.tw_guards.log` to `.gitignore`
-(the shipped one already has them).
-
----
-
-## Part 3 — Standing rules for this repository
-
-1. **Never quote a number without checking its provenance.** See Hazard 2.
-   This is the single most common way to be wrong here.
-2. **Report negative results.** A fix that does not work is a finding. Do
-   not quietly drop it.
-3. **Do not make external claims from a convenience benchmark.** State the
-   benchmark's limits (seeds, families, rotations) wherever a result is
-   quoted; external validity is a separate argument.
-4. **Change one thing at a time.** Two parameters changed together
-   produced a misattributed conclusion in the origin project; isolating
-   them reversed it.
-5. **Verify before committing.** Full test suite plus a check that the
-   change does what you claim, measured.
-6. **Clean up temp files** at the end of a task.
-7. **Long runs need explicit monitoring.** Redirect output to a file and
-   poll the file; never rely on interactive reads of a live process.
-
----
-
-## Part 4 — Quick reference
-
-```bash
-bin/tw-suite                       # the full-suite pre-commit gate (baseline: STATE §7)
-bin/tw-test <node>                 # targeted tests, env prefix baked in; --lf is guarded
-bin/tw-commit "<message>" "<role(model)>"   # identity + trailers + guards (role REQUIRED)
-bin/tw-review-diff <rev-range> [crit.md]   # the diff reviewer packet: diff + criteria ONLY
-
-python3 tools/protocol_guards.py --guard ping   # wiring smoke (guard set: §2.15)
-
-# the read order for any cold start:
-#   1. AGENTS.md                     (this file — the protocol)
-#   2. docs/STATE-OF-THE-PROJECT.md  (the situation report)
-#   3. SPEC.md, active round         (the work)
-#   4. roles/<your-role>.md            (your role definition, if running as a role)
+```text
+Planner compiles SPEC.md
+  → [Direct-call] Plan Reviewer (PASS required; checks spec completeness,
+      hazards, controls, and non-circular criteria)
+  → Test Creator writes standalone gate under gates/R<NN>/m<NNN>/
+      and records SHA-256 in gates/GATE_MANIFEST.md
+  → [Direct-call] Test Validator (PASS required; checks gate matches spec,
+      is killable/non-tautological, and shows expected RED-first or
+      GREEN-baseline behavior)
+  → Worker implements fix in worktree against frozen gate (cannot edit gates/)
+      and passes targeted gate + bin/tw-suite
+  → [Direct-call] Diff Adjudicator (PASS required on candidate patch digest +
+      spec criteria + test output; optional Math Reviewer pass for math diffs)
+  → Worker / Orchestrator commits via bin/tw-commit (TW_COMMIT_PATHS + --only)
+      and appends verdict index to docs/REVIEW_LOG.md
 ```
 
-**Key documents:**
+**No gate, no worker dispatch; no adjudicator `PASS`, no commit.**
 
-| document | purpose |
+### 2.17 Direct-call stateless gate protocol
+
+Stateless verification gates (`plan-reviewer`, `test-validator`,
+`diff-adjudicator`, `math-reviewer`, and `theorist` interpretation mode) are
+invoked by the orchestrator as **single-shot, tool-less API calls** (zero
+conversation history, zero file/shell tools):
+
+1. **Packaged input only:** The orchestrator assembles a self-contained payload
+   (e.g., spec excerpt, frozen gate source, candidate unified diff via
+   `bin/tw-review-diff`, or derivation text + empirical table).
+2. **Structured verdict output:** The call returns a strict verdict (`PASS`,
+   `FAIL`, or `NEEDS_CLARIFICATION` / `HEURISTIC` where applicable) with
+   line-referenced findings and zero prose filler.
+3. **Zero direct writes:** Direct-call seats have rank `0` (except
+   `math-reviewer` channel ownership) and never touch the repository; the
+   orchestrator records verdicts in `docs/REVIEW_LOG.md` and `docs/reports/`.
+4. **Fail-closed on ambiguity:** Missing provenance, truncated diffs, or
+   unverifiable claims return `FAIL` (never an optimistic `PASS`).
+
+### 2.18 Optional Plug-In Research Modules (R1–R4)
+
+Scientific and algorithmic projects may activate any subset of these four
+orthogonal modules:
+
+- **Module R1 — Frozen Reference Pin:** Maintain a minimal, standalone
+  reference implementation or frozen baseline package and mark it `owner`-owned
+  in `tools/ownership_map.py` (`"reference_pkg/": "owner"`). Every optimization
+  or refactor must pass bit-for-bit or bounded-tolerance parity checks against
+  the frozen oracle.
+- **Module R2 — Claim Status Tags, Pre-Registration, and Embargo:** Tag every
+  experimental variant explicitly as `[DEFAULT]` or `[NOT DEFAULT]` in reports
+  and specs. Freeze benchmark protocols and acceptance thresholds in a
+  committed pre-registration file *before* tuning; mark held-out evaluation
+  logs under an explicit **embargo** that development agents must never read.
+- **Module R3 — Cross-Model Adversarial Review:** Pair two distinct model
+  families for theoretical or empirical claims — one authors derivations and
+  hypotheses, the second audits every theorem, boundary condition, and
+  prediction with per-claim `PASS / FAIL / HEURISTIC` verdicts and numerical
+  falsification scripts.
+- **Module R4 — Machine-Checked Formal Proof Gate:** For core algebraic
+  identities, bounds, or invariances, require a machine-checked proof under
+  `formal/` (e.g., Lean 4 or Coq) verified to compile with zero unproven
+  placeholders (`sorry`/`admit`) before promoting the claim to a paper or
+  invariant.
+
+---
+
+## Part 3 — Standing Rules
+
+1. **Never quote a number without provenance** (file, commit, config — Hazard 2).
+2. **Report negative results** with the same rigor as positive results.
+3. **State benchmark limits explicitly** (seeds, dimensions, problem classes);
+   never overclaim external validity.
+4. **Change one thing at a time** so attribution stays clean.
+5. **Verify before committing** (`bin/tw-suite` + measured behavioral check).
+6. **Clean up temporary files** at the end of every task.
+7. **Monitor long runs via log files**, never relying on live interactive reads.
+
+---
+
+## Part 4 — Quick Reference
+
+```bash
+bin/tw-suite                                    # full-suite pre-commit gate
+bin/tw-test <target>                            # targeted test (env + --lf guard)
+TW_COMMIT_PATHS=/tmp/p.txt bin/tw-commit "<msg>" "<role(model)>"
+bin/tw-review-diff <rev-range> [criteria.md]    # diff-only adjudication packet
+python3 tools/protocol_guards.py --guard ping   # guard wiring smoke check
+
+# Cold-start read order:
+#   1. AGENTS.md
+#   2. roles/<your-role>.md   (for session roles)
+#   3. docs/STATE-OF-THE-PROJECT.md
+#   4. SPEC.md (active round)
+```
+
+| Document | Purpose |
 |---|---|
-| [STATE-OF-THE-PROJECT.md](docs/STATE-OF-THE-PROJECT.md) | situation report — read first; current baseline |
-| [SPEC.md](SPEC.md) | active rounds + closed-round summary |
-| [INVARIANTS.md](docs/INVARIANTS.md) | the invariant register |
-| [BACKLOG.md](docs/BACKLOG.md) | the deferred register + the written-off list |
-| [REVIEW_LOG.md](docs/REVIEW_LOG.md) / [WORKER_LOG.md](docs/WORKER_LOG.md) | the gate/handoff channels |
-| [ADVISOR_NOTES.md](ADVISOR_NOTES.md) | the advisor's findings |
-| [IDEAS-REVIEWER.md](docs/IDEAS-REVIEWER.md) / [IDEAS-ADVISOR.md](docs/IDEAS-ADVISOR.md) | the untested-idea channels |
+| [STATE-OF-THE-PROJECT.md](docs/STATE-OF-THE-PROJECT.md) | Situation report and current baseline |
+| [SPEC.md](SPEC.md) | Active milestones and closed-round summary |
+| [GATE_MANIFEST.md](gates/GATE_MANIFEST.md) | Frozen acceptance gates and SHA-256 hashes |
+| [INVARIANTS.md](docs/INVARIANTS.md) | Contract register with executable witnesses |
+| [BACKLOG.md](docs/BACKLOG.md) | Deferred items and evidenced write-offs |
+| [ORCHESTRATOR_LOG.md](docs/ORCHESTRATOR_LOG.md) | Round dispatch and gate execution log |
+| [REVIEW_LOG.md](docs/REVIEW_LOG.md) / [WORKER_LOG.md](docs/WORKER_LOG.md) | Adjudication index and worker handoffs |
+| [ADVISOR_NOTES.md](ADVISOR_NOTES.md) | Interactive Q&A findings |
+| [IDEAS-REVIEWER.md](docs/IDEAS-REVIEWER.md) / [IDEAS-ADVISOR.md](docs/IDEAS-ADVISOR.md) | Untested ideas and cheap falsifiers |

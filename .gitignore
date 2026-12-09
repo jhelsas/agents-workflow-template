@@ -1,6 +1,7 @@
 # Host-local agent / guard state — never commit.
 .tw_last_failure
 .tw_guards.log
+.DS_Store
 
 # Python test/tooling droppings (the bin/tw-* wrappers disable bytecode
 # and the pytest cache; ignore the leavings anyway).

@@ -1,167 +1,168 @@
 # agent-workflow-template
 
-A portable multi-agent workflow for **milestone-driven, evidence-gated**
-software and research projects. It is distilled from the operating protocol of
-a long-running research project; every rule in it traces to a measured
-incident, not to a hypothetical.
+A portable, host-neutral multi-agent workflow for **milestone-driven,
+evidence-gated** software and scientific research projects.
 
-The folder mirrors the **root of an adopting project**. Copy everything
-(except this README) into your project root and adapt the placeholders.
+The repository mirrors the **root of an adopting project**. Copy everything
+(except this `README.md`) into your project root and replace the placeholders
+listed in §4.
 
 ---
 
-## 1. The model in one page
+## 1. Architecture in One Page
 
-**Roles** (six; the last two are optional for math-heavy projects):
+The workflow separates **6 stateful session roles** (which own channels and
+execute bounded turns) from **5 stateless direct-call gates** (single-shot,
+tool-less verification calls invoked by the orchestrator).
 
-| role | tier | what it does | never does |
+### Session Roles
+
+| Role | Tier | Responsibility | Never Does |
 |---|---|---|---|
-| **owner** | human | rules, arbitrates, approves invariants and scope | — |
-| **planner** | strong model, high effort | compiles `SPEC.md` rounds, owns STATE/BACKLOG, terminates after compile | executes, gates, chats |
-| **worker** | cheap model | the TDD loop: implementation, tests, data crunching, reports | compiles specs, gates |
-| **diff reviewer** | mid model, high effort | batched PASS/FAIL gates on committed diffs only | reads the whole codebase, commits others' work |
-| **advisor** | cheap model | interactive Q&A, sanity checks, data verification | compiles, gates, executes |
-| **math reviewer** (opt.) | strongest model | formal math gate: derivations, floors, tolerances, update rules; **reached only via the math referee** (§2.8 rules 6a/6b) | writes outside its workspace |
-| **math referee** (opt.) | cheap model | low-cost math pre-screen (PASS/FAIL/ESCALATE), advisory only; **the sole forwarder to the math reviewer** (§2.8 rule 6b) | authorizes anything |
+| **owner** | Human | Sets goals, approves invariants and scope, arbitrates escalations | — |
+| **orchestrator** | `{{TIER_MID}}` | Runs the round loop, dispatches sessions & direct-call gates, lands mechanical log/status updates | Invents scope, edits production code |
+| **planner** | `{{TIER_FRONTIER}}` | Compiles `SPEC.md` rounds, owns `STATE` and `BACKLOG`, terminates after compile | Executes milestones, chats |
+| **test-creator** | `{{TIER_STRONG}}` | Authors frozen acceptance gates under `gates/` before worker runs | Edits production code |
+| **worker** | `{{TIER_FAST}}` | Executes the Part 1 TDD loop against frozen gates, runs experiments | Compiles specs, edits `gates/` |
+| **advisor** | `{{TIER_FAST}}` | On-demand Q&A, sanity checks, empirical spot verification | Compiles specs, executes milestones, gates |
+| **theorist** *(opt.)* | `{{TIER_FRONTIER}}` | Mathematical derivations, paper-ready analysis, cross-model review | Bypasses frozen gates or specs |
 
-**The loop:** owner states goals → planner compiles a round of milestones
-into `SPEC.md` (each with exact files + exact test command + task
-decomposition) → worker executes milestones one at a time under the TDD
-protocol, appending to `WORKER_LOG` and committing each deliverable →
-diff reviewer gates the batched committed diffs at round close → findings go back
-to the planner via `REVIEW_LOG` → repeat. The advisor answers questions on
-demand. The owner rules at every escalation.
+### Stateless Direct-Call Gates (`AGENTS.md §2.17`)
 
-**The discipline that makes it work:**
+| Gate | Tier | Input Packet | Output |
+|---|---|---|---|
+| **plan-reviewer** | `{{TIER_STRONG}}` | Compiled `SPEC.md` round + `STATE` | `PASS` / `FAIL` on completeness, controls, hazards |
+| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `gates/` | `PASS` / `FAIL` on killability & baseline behavior |
+| **diff-adjudicator** | `{{TIER_STRONG}}` | Candidate diff (`bin/tw-review-diff`) + criteria + test log | `PASS` / `FAIL` before commit |
+| **math-reviewer** *(opt.)* | `{{TIER_FRONTIER}}` | Formulas, tolerances, or core-math diff | `PASS` / `FAIL` on mathematical validity |
+| **theorist** *(gate mode, opt.)* | `{{TIER_FRONTIER}}` | Empirical tables + hypothesis predictions | `PASS` / `FAIL` / `HEURISTIC` interpretation check |
 
-- **Append-only, single-owner channels.** Each inter-agent file has exactly
-  one writer; it grows at the tail so prompt-prefix caches stay stable.
-- **Every claim carries provenance.** No number is quoted without its file,
-  commit, and revision. Negative results are recorded, never dropped.
-- **Hazards are incidents, not advice.** The hazard register in AGENTS.md §2.4
-  records real past failures so they are not repeated.
-- **Cost is tiered by role.** Expensive models spend their tokens on
-  judgment; cheap models do the reading and the execution.
-- **The high-frequency rules are executable.** Wrapper-level guards
-  (`tools/protocol_guards.py`, AGENTS.md §2.15) catch honest mistakes — a
-  missing trailer, a deleted channel line, `--lf` with no recorded failure —
-  at the `bin/*` boundary, and a hermetic test suite pins the wiring.
+### Gate-Before-Commit Loop
 
-## 2. Folder map
-
+```text
+Owner goals
+  → Planner compiles SPEC.md
+  → Plan Reviewer [direct-call PASS]
+  → Test Creator writes frozen gate in gates/ + GATE_MANIFEST.md
+  → Test Validator [direct-call PASS]
+  → Worker implements against frozen gate + passes bin/tw-suite
+  → Diff Adjudicator (+ Math Reviewer if math diff) [direct-call PASS]
+  → Guarded commit via bin/tw-commit (TW_COMMIT_PATHS + --only)
 ```
+
+---
+
+## 2. Folder Map
+
+```text
 agent-workflow-template/
-├── README.md                    ← this guide (do not copy into the project)
-├── AGENTS.md                    ← the operating manual (the protocol)
-├── SPEC.md                      ← the milestone register (planner-owned)
-├── ADVISOR_NOTES.md             ← advisor → planner/diff reviewer channel
+├── README.md                    ← adoption guide (do not copy into target repo)
+├── AGENTS.md                    ← authoritative operating manual
+├── SPEC.md                      ← active milestone register (planner-owned)
+├── ADVISOR_NOTES.md             ← advisor findings channel
+├── .gitignore                   ← ignores guard/test state (.tw_last_failure, .tw_guards.log)
 ├── bin/
 │   ├── tw-test                  ← targeted test wrapper (env prefix + --lf guard)
 │   ├── tw-suite                 ← full-suite pre-commit gate
-│   ├── tw-commit                ← commit wrapper (identity + trailers + guards)
-│   └── tw-review-diff           ← diff reviewer packet packager (diff + criteria only)
+│   ├── tw-commit                ← guarded commit wrapper (trailers, ownership, --only scope)
+│   └── tw-review-diff           ← diff-only adjudication packet packager
 ├── tools/
-│   └── protocol_guards.py       ← the executable protocol guards (AGENTS.md §2.15)
+│   ├── protocol_guards.py       ← 8 executable runtime guards (AGENTS.md §2.15)
+│   └── ownership_map.py         ← single-source rank ladder & path ownership map
+├── gates/
+│   └── GATE_MANIFEST.md         ← append-only SHA-256 index of frozen acceptance gates
 ├── tests/
-│   └── test_protocol_guards.py  ← hermetic guard tests (keep green)
-├── .gitignore                   ← guard/host-local state (.tw_last_failure, .tw_guards.log)
-├── roles/                      ← the six canonical role definitions (host-neutral)
-│   ├── worker.md  diff-reviewer.md  advisor.md  planner.md
-│   └── math-reviewer.md  math-referee.md  (the optional math pair)
-├── .agents/agents/             ← example host adapters (goose) — pointers to roles/
+│   └── test_protocol_guards.py  ← hermetic guard & wiring test suite (keep green)
+├── roles/                       ← canonical host-neutral role definitions & rubrics
+│   ├── orchestrator.md          ├── planner.md
+│   ├── test-creator.md          ├── worker.md
+│   ├── advisor.md               ├── theorist.md
+│   ├── diff-adjudicator.md      └── math-reviewer.md  (direct-call rubrics)
+├── .agents/agents/              ← example thin host adapters (session roles only)
 ├── docs/
-│   ├── STATE-OF-THE-PROJECT.md  ← the situation report (read FIRST)
-│   ├── REVIEW_LOG.md            ← diff reviewer → planner channel
-│   ├── WORKER_LOG.md            ← worker → diff reviewer channel
-│   ├── IDEAS-REVIEWER.md        ← diff reviewer-owned untested ideas
-│   ├── IDEAS-ADVISOR.md         ← advisor-owned untested ideas
-│   ├── BACKLOG.md               ← deferred register + write-off list
-│   ├── INVARIANTS.md            ← the contract register (executable witnesses)
-│   └── MATH-REFEREE.md          ← optional: low-cost math screen
+│   ├── STATE-OF-THE-PROJECT.md  ← situation report (read first)
+│   ├── ORCHESTRATOR_LOG.md      ← round dispatch & gate ledger
+│   ├── REVIEW_LOG.md            ← mechanical index of direct-call verdicts
+│   ├── WORKER_LOG.md            ← worker handoffs & reservations
+│   ├── IDEAS-REVIEWER.md        ← test-creator untested ideas
+│   ├── IDEAS-ADVISOR.md         ← advisor untested ideas
+│   ├── BACKLOG.md               ← deferred items & evidenced write-offs
+│   └── INVARIANTS.md            ← executable contract register
 └── math/
-    └── MATH-REVIEW.md           ← optional: formal math-review channel
+    └── MATH-REVIEW.md           ← optional formal math gate ledger
 ```
 
-**Core set** (every project): AGENTS, SPEC, STATE, REVIEW_LOG, WORKER_LOG,
-ADVISOR_NOTES, IDEAS-REVIEWER, IDEAS-ADVISOR, BACKLOG, INVARIANTS, the four
-`bin/` wrappers, `tools/protocol_guards.py`,
-`tests/test_protocol_guards.py`, and the four core role definitions under
-`roles/`.
-**Optional** (math-heavy projects only): `docs/MATH-REFEREE.md`,
-`math/MATH-REVIEW.md`, and the two math role definitions.
+---
 
-## 3. Adoption checklist
+## 3. Adoption Checklist
 
-1. **Copy the skeleton.** Everything above except this README into the
-   project root. `roles/` is committed and travels with the clone — the
-   workflow does not assume any particular agent host. If your host
-   discovers agent files from its own directory (goose: `.agents/agents/`,
-   a custom agent with a `name:` frontmatter — goose reads `AGENTS.md`
-   itself as a context file, `CONTEXT_FILE_NAMES` defaults to
-   `["AGENTS.md", ".goosehints"]`, so only `roles/<role>.md` needs the
-   pointer), keep the **thin pointer adapters** this template ships there,
-   pointed at your `roles/<role>.md` — never copy the canonical content
-   (AGENTS.md §2.0). Any other host: create the same thin-pointer pattern
-   wherever it auto-loads, and gitignore that directory. Not using goose?
-   Delete `.agents/` — for any other host (or a human),
-   `roles/<role>.md` is the definition to load.
-2. **Fill the placeholders** (see §4 below) across AGENTS.md, SPEC.md,
-   STATE, and the `bin/` wrappers.
-3. **Adapt `bin/`** to your test runner and environment. The contract is not
-   the command — it is that *nobody retypes the environment prefix by hand*
-   and nobody runs a bare global test inside a milestone. `bin/tw-commit`
-   commits **staged changes only**: stage your deliverables before the
-   wrapper.
-4. **Run the guard suite and keep it green:** `python -B -m pytest
-   tests/test_protocol_guards.py -q`. It is hermetic (throwaway git
-   fixtures) and pins the wrapper wiring (AGENTS.md §2.15). Adopt the
-   shipped `.gitignore` — it covers the guard state (`.tw_last_failure`,
-   `.tw_guards.log`).
-5. **Seed the hazard register** (AGENTS.md §2.4). It starts with the generic
-   classes already listed there; from then on, every real incident in YOUR
-   project becomes a numbered hazard with the file, the line, the failure,
-   and the fix. An empty hazard register is a lie of omission — expect the
-   first incidents within a week and record them.
-6. **Assign models per role** and pin reasoning effort explicitly for each
-   (AGENTS.md §2.8 rules 5, 8). Expensive judgment, cheap execution.
-7. **Seed `docs/STATE-OF-THE-PROJECT.md`** §1 (what the project is, goals in
-   priority order) and §7 (how to run things).
-8. **Have the planner compile Round 1** into `SPEC.md` from the owner's
-   goals, using the milestone format verbatim (AGENTS.md §2.6).
-9. **Run one cheap milestone end-to-end** (worker → commit → WORKER_LOG →
-   diff reviewer gate → REVIEW_LOG) before trusting the loop with real work.
+1. **Copy the skeleton** (everything except `README.md`) into your repository root.
+2. **Configure host adapters (optional):** `roles/*.md` is host-neutral and
+   committed. If your agent host discovers custom agents under `.agents/agents/`,
+   keep those thin pointer files pointing to `roles/` (never duplicate content).
+   Otherwise delete `.agents/` and point your host directly at `AGENTS.md` and
+   `roles/<role>.md`.
+3. **Fill placeholders (§4)** in `AGENTS.md`, `SPEC.md`,
+   `docs/STATE-OF-THE-PROJECT.md`, `roles/*.md`, and `bin/tw-commit`.
+4. **Adapt `bin/tw-test` and `bin/tw-suite`** to your project's test runner and
+   deterministic environment variables so no agent ever types prefixes manually.
+5. **Customize `tools/ownership_map.py`** if you add frozen reference trees
+   (`"reference_pkg/": "owner"`) or project-specific channels.
+6. **Run the hermetic guard suite and keep it green:**
+   ```bash
+   python -B -m pytest tests/test_protocol_guards.py -q
+   ```
+7. **Pin reasoning effort** per role in your host config (`low`/`medium` for
+   fast execution/coordination, `high` for judgment/math roles).
+8. **Enable optional research modules (`AGENTS.md §2.18` R1–R4)** if your
+   project involves empirical benchmarks, mathematical derivations, or formal
+   proofs.
+9. **Run one small end-to-end smoke milestone** through the full
+   gate-before-commit loop before scheduling larger rounds.
+
+---
 
 ## 4. Placeholders
 
-| placeholder | meaning | example |
+| Placeholder | Meaning | Example |
 |---|---|---|
-| `{{PROJECT}}` | project name | `my-project` |
-| `{{ONE_LINER}}` | one-line description | `a research prototype` |
-| `{{DATE}}` | last-updated date | `2026-10-18` |
-| `{{TEST_CMD}}` | the targeted test command | `bin/tw-test tests/test_x.py -q` |
-| `{{SUITE_CMD}}` | the full-suite gate | `bin/tw-suite` |
-| `{{OWNER_NAME}}` / `{{OWNER_EMAIL}}` | commit identity | — |
-| `{{WORKER_MODEL}}` etc. | per-role model ids | see AGENTS.md §2.8 |
+| `{{PROJECT}}` | Project name | `my-project` |
+| `{{ONE_LINER}}` | One-line project summary | `a numerical simulation library` |
+| `{{DATE}}` | Last-updated date | `YYYY-MM-DD` |
+| `{{OWNER_NAME}}` | Git commit author name | `Your Name` |
+| `{{OWNER_EMAIL}}` | Git commit author email | `you@example.org` |
+| `{{TIER_FAST}}` | Fast execution model ID | `model-fast` |
+| `{{TIER_MID}}` | Mid-tier coordination/validation model ID | `model-mid` |
+| `{{TIER_STRONG}}` | Strong coding/adjudication model ID | `model-strong` |
+| `{{TIER_FRONTIER}}` | Frontier planning/math model ID | `model-frontier` |
+| `{{TEST_CMD}}` | Targeted test invocation | `bin/tw-test tests/test_mod.py -q` |
+| `{{SUITE_CMD}}` | Full-suite pre-commit command | `bin/tw-suite` |
 
-The `tw-` script prefix is arbitrary. Renaming is optional and
-must be done in one pass: the `bin/` files plus every reference in
-AGENTS.md, `tools/protocol_guards.py`, `tests/test_protocol_guards.py`, and
-the role definitions.
+The `tw-` wrapper prefix is arbitrary. If you rename it, update `bin/`,
+`AGENTS.md`, `tools/protocol_guards.py`, `tools/ownership_map.py`,
+`tests/test_protocol_guards.py`, and `roles/*.md` in one pass.
 
-## 5. Design rationale (why it is shaped this way)
+---
 
-1. **Channels, not conversations.** Agents coordinate through append-only
-   files with stable paths, so each agent's prompt prefix stays cacheable
-   across cycles — the measured cost lever in the origin project.
-2. **Single owner per file.** Two writers to one file produced a real
-   ownership incident; the rule is now absolute.
-3. **Diff-only, batched review.** The diff reviewer's cost was 98% input reads at
-   a ~950:1 read:output ratio before this rule; it reviews `git diff` +
-   acceptance criteria, once per completed milestone batch.
-4. **The planner never ingests raw data.** The worker summarizes; the
-   planner compiles. A cached planner token cost 42× a worker token.
-5. **Compaction on a schedule.** Channels grow by append and are compacted
-   (closed rounds → one-line summary entries) at ~50k tokens, witnessed by
-   another role and gated by the diff reviewer, so nothing open is ever lost.
-6. **Every protocol rule traces to an incident.** Rules without a recorded
-   failure mode get ignored; rules with one get followed.
+## 5. Design Principles
+
+1. **Append-only, single-owner channels:** Stable file paths that grow only at
+   the tail preserve KV-cache prompt prefixes across cycles and prevent
+   concurrent-writer corruption.
+2. **Pre-commit gating with test/code separation:** Authoring and validating
+   frozen acceptance gates *before* implementation prevents tautological tests
+   that merely codify buggy code; `guard_ownership` blocks the worker from
+   weakening `gates/`.
+3. **Stateless direct-call verification:** Running plan reviews, gate checks,
+   diff adjudication, and math verification as single-shot, tool-less API calls
+   eliminates codebase-dump read bloat and conversational anchoring bias.
+4. **Structural shared-index safety:** Using `TW_COMMIT_PATHS` with
+   `git commit --only` prevents concurrent agent sessions in a shared working
+   tree from sweeping each other's staged changes.
+5. **Executable wrapper guards:** High-frequency rules (trailers, append-only
+   channels, rank-graded ownership, `--lf` baseline enforcement, packet hashes,
+   and staged scope) run automatically at `bin/tw-*` and are verified by a
+   hermetic test suite.
+6. **Scheduled, witnessed compaction:** Channels compact closed rounds into
+   verified one-line summaries before context growth degrades cache efficiency
+   or focus.

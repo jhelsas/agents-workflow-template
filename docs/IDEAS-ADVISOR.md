@@ -1,36 +1,26 @@
-# IDEAS — advisor-owned hypotheses and untested ideas
+# IDEAS-ADVISOR — Advisor Untested Ideas
 
-> **Owner.** Advisor. This is the advisor's append-only channel for
-> hypotheses, untested ideas, and parked discussions that are **not active
-> work**. Each dated entry carries the advisor's `Role:` trailer.
->
-> **Contract.** Append-only; dated sections. Corrections are new entries
-> that supersede, never edits. The advisor's standing channel remains
-> `ADVISOR_NOTES.md`; this file holds idea proposals only.
+> **Owner:** `advisor` (`tools/ownership_map.py`). Append-only channel for
+> untested hypotheses and exploratory proposals surfaced during Q&A sessions.
+> Verified findings belong in `ADVISOR_NOTES.md`; this file holds untested
+> proposals only.
 
 ---
 
-## Entry format
+## Entry Format
 
 ```markdown
 ## YYYY-MM-DD — {{title}}
 
-**Source:** {{a Finding in ADVISOR_NOTES | the owner's question | a session}}
-**Status:** parked | proposed
+- **Source:** {{ADVISOR_NOTES entry | owner question}}
+- **Status:** parked | proposed | graduated
+- **Idea:** {{mechanism stated precisely enough to be falsifiable}}
+- **Prediction:** {{observable signature if true}}
+- **Cheap falsifier:** {{smallest experiment or probe that could kill it}}
+- **Handed to:** `planner` (for compile consideration)
 
-**The idea.** {{the mechanism, stated precisely enough to be falsifiable}}
-
-**What it would predict.** {{the observable signature if it is true}}
-
-**The cheap falsifier.** {{the smallest experiment that could kill it}}
-
-**Handed to:** the diff reviewer (for the IDEAS-REVIEWER cross-check) / the
-planner (for compile consideration)
-
-Role: advisor({{ADVISOR_MODEL}})
+Role: advisor({{TIER_FAST}})
 ```
 
-<!-- The planner reads this file at compile time; graduation is recorded by
-     the planner in SPEC.md and noted here by the advisor per the contract
-     above. Compaction: the advisor collapses closed entries past ~50k
-     tokens; witnessed; gated. -->
+<!-- Compaction (AGENTS.md §2.13): advisor collapses closed entries past ~50k
+     tokens, witnessed by a second role, committed with TW_COMPACTION=1. -->

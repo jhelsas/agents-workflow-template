@@ -1,37 +1,27 @@
-# WORKER_LOG — worker → diff reviewer channel
+# WORKER_LOG — Worker Handoffs and Reservations
 
-> **Append-only contract.** This file is the stable, inter-agent channel
-> from the **worker** to the **diff reviewer**. Findings, escalations and
-> handoffs are appended as dated sections at the bottom; earlier sections
-> are **never edited or deleted**. Corrections are appended as new dated
-> entries that supersede the old ones (the REVIEW_LOG convention). The path
-> never changes, only the tail grows, so the diff reviewer's prompt-prefix cache
-> stays stable.
+> **Append-only contract.** Owned by `worker` (`tools/ownership_map.py`).
+> Records milestone execution summaries, test results, negative findings, math
+> doubts (as one-line pointers for the orchestrator), and explicit in-progress
+> path reservations. Earlier entries are never edited or deleted.
 
 ---
 
-## Entry format
-
-<!-- One entry per milestone (or per worked batch), written BEFORE the
-     handoff to the diff reviewer. The entry is the diff reviewer's gate input: say
-     what changed, what was run, what the numbers were, and what is
-     reserved. Either verdict is honest — a negative result is a result
-     (Standing rule 2). -->
+## Entry Format
 
 ```markdown
-## YYYY-MM-DD — Worker: M{{n}} — {{one-line outcome}}
+## YYYY-MM-DD — Worker: {{round / milestone}} — {{one-line outcome}}
 
-**What changed:** {{files, commits}}
-**Tests:** {{the targeted commands run, their results}}
-**The numbers:** {{every figure with its result file / commit (Hazard 2)}}
-**Negative results:** {{what did not work, recorded, not dropped}}
-**Reservations:** {{paths still in progress — "work in progress, do not
-touch" (§2.10 rule 2)}}
-**Handoff:** {{ready to gate | blocked on {{X}}}}
+- **Files changed:** {{repo-relative paths}}
+- **Frozen gate:** `gates/R{{N}}/m{{m}}/test_gate.py` — {{PASS | FAIL}}
+- **Tests run:** `bin/tw-test ...` + `bin/tw-suite` ({{count}} passed)
+- **Measured numbers:** {{values with artifact & commit provenance (Hazard 2)}}
+- **Negative results:** {{what did not work, recorded honestly}}
+- **Reservations:** {{paths still in progress, or none}}
+- **Handoff:** {{ready for diff-adjudicator | blocked on {{X}}}}
 
-Role: worker({{WORKER_MODEL}})
+Role: worker({{TIER_FAST}})
 ```
 
-<!-- Compaction (AGENTS.md §2.13): when this file exceeds ~50k tokens, the
-     worker (its owner) collapses closed entries into one line each; another
-     role witnesses the block; the diff reviewer gates the witness verdict. -->
+<!-- Compaction (AGENTS.md §2.13): worker collapses closed entries past ~50k
+     tokens, witnessed by a second role, committed with TW_COMPACTION=1. -->

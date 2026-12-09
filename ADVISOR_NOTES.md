@@ -1,38 +1,27 @@
-# ADVISOR_NOTES.md — Interactive Q&A findings and handoffs
+# ADVISOR_NOTES.md — Interactive Q&A Findings
 
-**Purpose:** Record conclusions from interactive advisor sessions (Q&A,
-data verification, hypothesis exploration) for forwarding to the planner
-and the diff reviewer. This file grows by append; it is not edited retroactively.
+**Owner:** `advisor` (`tools/ownership_map.py`). Append-only; never edit
+earlier entries retroactively (`AGENTS.md §2.8 rule 2`).
 
-**Audience:** planner (for reframing scope), diff reviewer (for context on next
-gates), worker (for diagnostics).
-
-**Stable path:** referenced in AGENTS.md §2.8 rule 2 (append-only
-inter-agent channels). Single owner: the advisor.
+**Purpose:** Record answers, sanity checks, and empirical spot verifications
+for `planner`, `orchestrator`, and `worker`. Untested hypotheses belong in
+`docs/IDEAS-ADVISOR.md`, not here.
 
 ---
 
-## Entry format
-
-<!-- One entry per session or finding. The advisor answers and verifies; it
-     does NOT compile SPEC.md, run PASS/FAIL gates, or execute the TDD loop
-     (AGENTS.md §2.8 rule 6). Every number carries its provenance (Hazard
-     2/2c: the recorded config, the right tolerance for non-reproducible
-     components). Ideas that are not yet findings go to
-     docs/IDEAS-ADVISOR.md, not here. -->
+## Entry Format
 
 ```markdown
-## YYYY-MM-DD — Advisor: Finding {{n}} — {{one-line statement}}
+## YYYY-MM-DD — Advisor: Note {{n}} — {{one-line summary}}
 
-**Question (from the owner / planner / diff reviewer):** {{the question as asked}}
-**Method:** {{how it was verified — commands, files, commits}}
-**Answer:** {{the finding, with every number's provenance}}
-**Confidence and caveats:** {{what would falsify this; what was NOT checked}}
-**Forwarded to:** {{planner (scope) | diff reviewer (gate context) | BACKLOG}}
+**Question:** {{question as asked}}
+**Method:** {{commands, files, commits, recorded config}}
+**Answer:** {{finding with full provenance (Hazard 2/2c)}}
+**Blind spots / caveats:** {{what was NOT checked; what would falsify this}}
+**Forwarded to:** {{planner | orchestrator (math-reviewer) | BACKLOG}}
 
-Role: advisor({{ADVISOR_MODEL}})
+Role: advisor({{TIER_FAST}})
 ```
 
-<!-- Compaction (AGENTS.md §2.13): the advisor (its owner) collapses closed
-     findings into one line each past ~50k tokens; another role witnesses;
-     the diff reviewer gates the witness verdict. -->
+<!-- Compaction (AGENTS.md §2.13): advisor collapses closed notes past ~50k
+     tokens, witnessed by a second role, committed with TW_COMPACTION=1. -->
