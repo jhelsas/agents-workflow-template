@@ -38,7 +38,7 @@ gates** (single-shot, tool-less verification calls invoked by the orchestrator).
 | Gate | Tier | Input Packet | Output |
 |---|---|---|---|
 | **plan-reviewer** | `{{TIER_STRONG}}` | Compiled `SPEC.md` round + `STATE.md` | `PASS` / `FAIL` on completeness, controls, hazards |
-| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `workspace/test-creator/gates/` | `PASS` / `FAIL` on killability & baseline behavior |
+| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `gates/` | `PASS` / `FAIL` on killability & baseline behavior |
 | **diff-adjudicator** | `{{TIER_STRONG}}` | Candidate diff (`bin/tw-review-diff`) + criteria + test log | `PASS` / `FAIL` before commit |
 | **math-reviewer** *(opt.)* | `{{TIER_FRONTIER}}` | Formulas, tolerances, or core-math diff | `PASS` / `FAIL` on mathematical validity |
 | **theorist** *(gate mode, opt.)* | `{{TIER_FRONTIER}}` | Empirical tables + hypothesis predictions | `PASS` / `FAIL` / `HEURISTIC` interpretation check |
@@ -49,7 +49,7 @@ gates** (single-shot, tool-less verification calls invoked by the orchestrator).
 Owner goals
   → Planner compiles workspace/planner/SPEC.md
   → Plan Reviewer [direct-call PASS]
-  → Test Creator writes frozen gate in workspace/test-creator/gates/ + GATE_MANIFEST.md
+  → Test Creator writes frozen gate in gates/ + GATE_MANIFEST.md
   → Test Validator [direct-call PASS]
   → Worker implements against frozen gate + passes bin/tw-suite
   → Diff Adjudicator (+ Math Reviewer if math diff) [direct-call PASS]
@@ -75,6 +75,8 @@ agent-workflow-template/
 │   └── ownership_map.py         ← convention-based workspace/<role>/ ownership + rank ladder
 ├── tests/
 │   └── test_protocol_guards.py  ← hermetic guard & wiring test suite (keep green)
+├── gates/                       ← permanent frozen acceptance gates (test-creator-owned; survives rm -rf workspace/)
+│   └── GATE_MANIFEST.md         ← append-only SHA-256 index of frozen gates
 ├── roles/                       ← canonical role charters & rubrics (planner-owned, outside workspace/)
 │   ├── orchestrator.md          ├── planner.md
 │   ├── test-creator.md          ├── worker.md
@@ -93,9 +95,7 @@ agent-workflow-template/
     │   ├── LOG.md               ← round dispatch & gate ledger
     │   └── REVIEW_LOG.md        ← mechanical index of direct-call verdicts
     ├── test-creator/
-    │   ├── gates/
-    │   │   └── GATE_MANIFEST.md ← SHA-256 index of frozen acceptance gates
-    │   └── IDEAS.md             ← untested ideas from gate design
+    │   └── IDEAS.md             ← untested ideas from gate design (gates/ itself lives at root)
     ├── worker/
     │   └── LOG.md               ← worker handoffs & reservations
     ├── advisor/
@@ -180,7 +180,7 @@ The `tw-` wrapper prefix is arbitrary. If you rename it, update `bin/`,
    `planner`-owned outside `workspace/<role>/`, so no role can edit its own
    charter to widen permissions.
 3. **Pre-commit gating with test/code separation:** Authoring and validating
-   frozen acceptance gates under `workspace/test-creator/gates/` *before*
+   frozen acceptance gates under `gates/` *before*
    implementation prevents tautological tests; `guard_ownership` blocks the
    worker from modifying gates automatically by directory convention.
 4. **Stateless direct-call verification:** Running plan reviews, gate checks,

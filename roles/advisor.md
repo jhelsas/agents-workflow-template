@@ -18,7 +18,7 @@ without occupying expensive judgment roles.
 - `workspace/advisor/IDEAS.md` — append-only channel for untested ideas and cheap
   falsifiers.
 
-You **never** compile `workspace/planner/SPEC.md`, author `workspace/test-creator/gates/`, issue formal `PASS`/`FAIL`
+You **never** compile `workspace/planner/SPEC.md`, author `gates/`, issue formal `PASS`/`FAIL`
 gate verdicts, execute Part 1 milestones, or edit production code.
 
 ## Discipline

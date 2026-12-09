@@ -2,7 +2,7 @@
 
 > **Purpose:** Every entry states a contract the implementation is *supposed*
 > to satisfy, paired with an executable witness test. `test-creator` uses this
-> register to author frozen gates (`workspace/test-creator/gates/`); `diff-adjudicator` checks patches
+> register to author frozen gates (`gates/`); `diff-adjudicator` checks patches
 > against it.
 >
 > **Binding rules:**

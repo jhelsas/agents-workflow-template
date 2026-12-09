@@ -23,7 +23,7 @@ The following execution loop governs milestone-driven implementation work.
 >    milestone boundaries (§2.8 rule 9) over the milestone's module set.
 > 2. **JIT File Reading:** Read only files explicitly assigned to the active
 >    milestone in `workspace/planner/SPEC.md`, the milestone's frozen gate
->    under `workspace/test-creator/gates/`, or files named in a stack trace.
+>    under `gates/`, or files named in a stack trace.
 > 3. **Targeted Testing Only:** Run only the exact test command specified in
 >    the active milestone (via `bin/tw-test`). Never run a global test command
 >    inside the inner TDD loop.
@@ -37,7 +37,7 @@ The following execution loop governs milestone-driven implementation work.
 >
 > **Workflow:**
 > 1. Read `workspace/planner/SPEC.md` and the frozen gate in
->    `workspace/test-creator/gates/GATE_MANIFEST.md`.
+>    `gates/GATE_MANIFEST.md`.
 > 2. Run the targeted test / gate command to establish the baseline state
 >    (`RED-first` or `GREEN-baseline`).
 > 3. Parse the traceback.
@@ -56,14 +56,15 @@ The following execution loop governs milestone-driven implementation work.
 `workspace/` is strictly a multi-agent coordination layer:
 - Deleting `workspace/` must leave all production code, permanent `tests/`,
   and user-facing project documentation intact and passing.
-- **Permanent tests live outside `workspace/`:** Any test that becomes part of
-  the permanent codebase belongs under `tests/` (never inside `workspace/`).
-  Temporary acceptance gates and harness-governance checks live inside
-  `workspace/`.
+- **Permanent tests and frozen gates live outside `workspace/`:** Both
+  permanent tests (`tests/`) and frozen acceptance gates (`gates/`,
+  `test-creator`-owned) outlive the coordination layer and stay at root so
+  deleting `workspace/` leaves the full verification suite intact. Harness-only
+  governance checks live inside `workspace/`.
 - **One-way dependency law (`root ⇸ workspace/`):** Production code, permanent
-  `tests/`, and project docs at root MUST NEVER import, open, or depend on
-  files inside `workspace/`. The reverse (`workspace/` gates, reports, and
-  notes referencing root code or `tests/`) is allowed and expected.
+  `tests/`, frozen `gates/`, and project docs at root MUST NEVER import, open,
+  or depend on files inside `workspace/`. The reverse (`workspace/` notes,
+  reports, and governance checks referencing root code/tests/gates) is fine.
 
 - **Project tree (root):** Source code, permanent `tests/`, project `README.md`
   and user-facing docs, plus optional owner-frozen reference baselines.
@@ -216,7 +217,7 @@ Every milestone in `workspace/planner/SPEC.md` must specify:
 ## Milestone N — <Title>
 
 **Files:** `<repo-relative paths>`
-**Gate:** `workspace/test-creator/gates/R<NN>/m<NNN>/test_gate.py` (`RED-first` | `GREEN-baseline`)
+**Gate:** `gates/R<NN>/m<NNN>/test_gate.py` (`RED-first` | `GREEN-baseline`)
 **Test:** `bin/tw-test <target>`
 **Done when:** <observable, testable completion condition>
 **Status:** pending
@@ -266,7 +267,7 @@ Rules for all agents:
    | `workspace/planner/BACKLOG.md` | `planner` | Deferred items and evidenced write-offs |
    | `workspace/orchestrator/LOG.md` | `orchestrator` | Round execution ledger and gate dispatch record |
    | `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` | Mechanical index of direct-call adjudication verdicts |
-   | `workspace/test-creator/gates/` | `test-creator` | Frozen acceptance gates + `GATE_MANIFEST.md` |
+   | `gates/` | `test-creator` | Frozen acceptance gates + `GATE_MANIFEST.md` |
    | `workspace/test-creator/IDEAS.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design |
    | `workspace/worker/LOG.md` | `worker` | Milestone handoffs, test logs, and reservations |
    | `workspace/advisor/NOTES.md` | `advisor` | Interactive Q&A findings and empirical spot checks |
@@ -276,13 +277,13 @@ Rules for all agents:
    | `workspace/_shared/` | `SHARED` | Immutable dated reports (`reports/`) & verbatim verdicts (`verdicts/`) |
 
 3. **Test creator (`roles/test-creator.md`):** Authors standalone acceptance
-   gates under `workspace/test-creator/gates/` from the approved `SPEC.md`
+   gates under `gates/` from the approved `SPEC.md`
    BEFORE the worker starts. Never edits production code.
 4. **Planner (`roles/planner.md`):** Offline compiler. Ingests concise
    summaries, compiles `workspace/planner/SPEC.md` (which must pass
    `plan-reviewer`), updates `STATE.md`/`BACKLOG.md`, and terminates.
 5. **Worker (`roles/worker.md`):** Executes the Part 1 TDD loop against frozen
-   gates. Cannot modify `workspace/test-creator/gates/` (`guard_ownership`
+   gates. Cannot modify `gates/` (`guard_ownership`
    refuses).
 6. **Advisor (`roles/advisor.md`):** On-demand Q&A and empirical verification.
    Never compiles specs, executes milestones, or issues formal gate verdicts.
@@ -390,8 +391,8 @@ unreviewed or weak-test code never lands on the branch:
 Planner compiles workspace/planner/SPEC.md
   → [Direct-call] Plan Reviewer (PASS required; checks spec completeness,
       hazards, controls, and non-circular criteria)
-  → Test Creator writes standalone gate under workspace/test-creator/gates/R<NN>/m<NNN>/
-      and records SHA-256 in workspace/test-creator/gates/GATE_MANIFEST.md
+  → Test Creator writes standalone gate under gates/R<NN>/m<NNN>/
+      and records SHA-256 in gates/GATE_MANIFEST.md
   → [Direct-call] Test Validator (PASS required; checks gate matches spec,
       is killable/non-tautological, and shows expected RED-first or
       GREEN-baseline behavior)
@@ -486,7 +487,7 @@ python3 tools/protocol_guards.py --guard ping   # guard wiring smoke check
 |---|---|
 | [STATE.md](workspace/planner/STATE.md) | Situation report and current baseline |
 | [SPEC.md](workspace/planner/SPEC.md) | Active milestones and closed-round summary |
-| [GATE_MANIFEST.md](workspace/test-creator/gates/GATE_MANIFEST.md) | Frozen acceptance gates and SHA-256 hashes |
+| [GATE_MANIFEST.md](gates/GATE_MANIFEST.md) | Frozen acceptance gates and SHA-256 hashes |
 | [INVARIANTS.md](workspace/owner/INVARIANTS.md) | Owner-approved contract register |
 | [BACKLOG.md](workspace/planner/BACKLOG.md) | Deferred items and evidenced write-offs |
 | [orchestrator/LOG.md](workspace/orchestrator/LOG.md) | Round dispatch and gate execution log |

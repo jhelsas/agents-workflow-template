@@ -32,7 +32,7 @@ Later goals must never weaken earlier ones.
 |---|---|
 | `{{package}}/` | Core implementation |
 | `tests/` | Permanent test suite (baseline verified via `bin/tw-suite`) |
-| `workspace/test-creator/gates/` | Frozen pre-execution acceptance gates (`workspace/test-creator/gates/GATE_MANIFEST.md`) |
+| `gates/` | Frozen pre-execution acceptance gates (`gates/GATE_MANIFEST.md`) |
 | `tools/` | Runtime protocol guards & ownership map |
 | `roles/` | Canonical host-neutral role definitions and direct-call rubrics |
 | `docs/` | Append-only inter-agent channels, specs, reports, theorist notes |
@@ -45,7 +45,7 @@ Later goals must never weaken earlier ones.
 | `workspace/planner/SPEC.md` / `workspace/planner/STATE.md` / `workspace/planner/BACKLOG.md` | `planner` |
 | `workspace/orchestrator/LOG.md` / `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` |
 | `workspace/worker/LOG.md` | `worker` |
-| `workspace/test-creator/IDEAS.md` / `workspace/test-creator/gates/` | `test-creator` |
+| `workspace/test-creator/IDEAS.md` / `gates/` | `test-creator` |
 | `workspace/advisor/NOTES.md` / `workspace/advisor/IDEAS.md` | `advisor` |
 | `workspace/theorist/` | `theorist` *(optional)* |
 | `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` *(optional)* |
@@ -61,7 +61,7 @@ Later goals must never weaken earlier ones.
 |---|---|
 | Operating protocol | [AGENTS.md](../../AGENTS.md) |
 | Active milestones | [SPEC.md](SPEC.md) |
-| Frozen acceptance gates | [GATE_MANIFEST.md](../workspace/test-creator/gates/GATE_MANIFEST.md) |
+| Frozen acceptance gates | [GATE_MANIFEST.md](../gates/GATE_MANIFEST.md) |
 | Gate verdicts index | [REVIEW_LOG.md](../orchestrator/REVIEW_LOG.md) |
 | Orchestrator ledger | [ORCHESTRATOR_LOG.md](../orchestrator/LOG.md) |
 | Worker handoffs | [WORKER_LOG.md](../worker/LOG.md) |

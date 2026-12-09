@@ -14,7 +14,7 @@
 ## YYYY-MM-DD — Round {{N}} / Milestone {{m}} — {{status}}
 
 - **Plan review:** {{PASS | FAIL}} (`workspace/_shared/reports/{{file}}`)
-- **Frozen gate:** `workspace/test-creator/gates/R{{N}}/m{{m}}/test_gate.py` — validator {{PASS | FAIL}}
+- **Frozen gate:** `gates/R{{N}}/m{{m}}/test_gate.py` — validator {{PASS | FAIL}}
 - **Worker patch & suite:** `bin/tw-suite` {{count}} passed
 - **Diff adjudication:** {{PASS | FAIL}} (`workspace/_shared/reports/{{file}}`)
 - **Math review (if applicable):** {{PASS | FAIL | N/A}}

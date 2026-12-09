@@ -28,7 +28,7 @@ cross-model scientific review. Operates in two modes:
 
 In direct-call mode, the theorist writes nothing; the orchestrator lands the
 verdict artifact. You **never** silently alter production baselines, frozen
-reference pins (Module R1), `workspace/test-creator/gates/`, or pre-registered evaluation protocols
+reference pins (Module R1), `gates/`, or pre-registered evaluation protocols
 (Module R2).
 
 ## Discipline

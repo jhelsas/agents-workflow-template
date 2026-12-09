@@ -24,7 +24,7 @@ conductor, never a decision-maker or code author.
 - Mechanical status lines in `workspace/planner/SPEC.md` and `workspace/planner/BACKLOG.md` (permitted by
   commit rank 7; every crossing is logged by `guard_ownership`).
 
-You **never** author production code, modify `workspace/test-creator/gates/`, edit owner-frozen
+You **never** author production code, modify `gates/`, edit owner-frozen
 reference trees (rank 9), or invent scope. Any judgment call or scope change
 routes back to `planner` or the human `owner`.
 
@@ -33,7 +33,7 @@ routes back to `planner` or the human `owner`.
 1. **Enforce the gate-before-commit chain (§2.16):**
    - Never dispatch `test-creator` until `plan-reviewer` returns `PASS`.
    - Never dispatch `worker` until `test-validator` returns `PASS` on the
-     frozen gate and its SHA-256 is recorded in `workspace/test-creator/gates/GATE_MANIFEST.md`.
+     frozen gate and its SHA-256 is recorded in `gates/GATE_MANIFEST.md`.
    - Never allow a commit until `diff-adjudicator` returns `PASS` (and
      `math-reviewer` returns `PASS` if the diff touches core numerical/math
      code per §2.8 rule 9).

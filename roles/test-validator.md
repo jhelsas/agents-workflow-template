@@ -12,7 +12,7 @@
 ## Input Packet (Packaged Only)
 
 1. Approved milestone criteria and controls from `workspace/planner/SPEC.md`.
-2. Full source of the candidate gate under `workspace/test-creator/gates/`.
+2. Full source of the candidate gate under `gates/`.
 3. Recorded baseline test output (`RED-first` failure or `GREEN-baseline` pass)
    and mutation/killability evidence.
 
@@ -25,7 +25,7 @@
 3. **Baseline match:** Confirm `RED-first` gates fail for the exact missing
    behavior (not an import/syntax error) and `GREEN-baseline` gates pass cleanly.
 4. **Isolation & hash integrity:** Gate files live strictly under
-   `workspace/test-creator/gates/` with matching SHA-256 entries in
+   `gates/` with matching SHA-256 entries in
    `GATE_MANIFEST.md`.
 
 ## Required Output Format

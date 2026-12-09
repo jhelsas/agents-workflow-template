@@ -40,11 +40,12 @@ RANKS: dict[str, int] = {
 }
 
 # Explicit OWNED paths outside `workspace/<role>/` (protocol, charters,
-# wrappers, and optional owner-frozen reference baselines).
+# permanent frozen gates, wrappers, and optional owner-frozen baselines).
 # Adopting projects: pin frozen reference trees here as `"reference_pkg/": "owner"`.
 OWNED: dict[str, str] = {
     "AGENTS.md": "planner",
     "roles/": "planner",
+    "gates/": "test-creator",
     "tools/protocol_guards.py": "planner",
     "tools/ownership_map.py": "planner",
     "bin/tw-commit": "planner",
@@ -87,7 +88,7 @@ APPEND_ONLY_NAMES: frozenset[str] = frozenset({
     "MATH-REVIEW.md",
 })
 APPEND_ONLY_EXACT: frozenset[str] = frozenset({
-    "workspace/test-creator/gates/GATE_MANIFEST.md",
+    "gates/GATE_MANIFEST.md",
 })
 
 

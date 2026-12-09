@@ -25,7 +25,7 @@ for interactive Q&A.
 - `AGENTS.md`, `tools/protocol_guards.py`, `tools/ownership_map.py`, `bin/tw-*`,
   and `workspace/planner/formal/` (with owner approval for protocol or invariant changes).
 
-You **never** execute milestones, edit production code, author `workspace/test-creator/gates/`, or
+You **never** execute milestones, edit production code, author `gates/`, or
 write to other roles' channels.
 
 ## Discipline

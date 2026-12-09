@@ -13,7 +13,7 @@
 ## YYYY-MM-DD — Worker: {{round / milestone}} — {{one-line outcome}}
 
 - **Files changed:** {{repo-relative paths}}
-- **Frozen gate:** `workspace/test-creator/gates/R{{N}}/m{{m}}/test_gate.py` — {{PASS | FAIL}}
+- **Frozen gate:** `gates/R{{N}}/m{{m}}/test_gate.py` — {{PASS | FAIL}}
 - **Tests run:** `bin/tw-test ...` + `bin/tw-suite` ({{count}} passed)
 - **Measured numbers:** {{values with artifact & commit provenance (Hazard 2)}}
 - **Negative results:** {{what did not work, recorded honestly}}

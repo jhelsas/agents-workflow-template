@@ -26,7 +26,7 @@ Check every item below against the packet:
 1. **Criteria & gate satisfaction:** Does the patch satisfy every `Done when`
    clause, control pin (bit-identity, reachability), and frozen gate?
 2. **Scope discipline:** Does the diff touch only files authorized by the
-   milestone, with no unrelated refactors and zero edits under `workspace/test-creator/gates/`?
+   milestone, with no unrelated refactors and zero edits under `gates/`?
 3. **Hazard audit (§2.4):** Check for duplicated constants (H1), silent floors
    (H3), direction-dependent branches (H6), boundary mismatches (H7), dead
    parameters/flags (H8/H11), dropped telemetry at secondary returns (H9),

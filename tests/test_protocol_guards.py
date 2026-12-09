@@ -204,7 +204,7 @@ def test_append_only_ignores_non_channels_and_freeform_notes(tmp_path):
 def test_append_only_protects_gate_manifest(tmp_path):
     _mk_repo(tmp_path)
     ident = ["-c", "user.email=a@b", "-c", "user.name=a"]
-    man = tmp_path / "workspace" / "test-creator" / "gates" / "GATE_MANIFEST.md"
+    man = tmp_path / "gates" / "GATE_MANIFEST.md"
     man.parent.mkdir(parents=True, exist_ok=True)
     man.write_text("row1\nrow2\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
@@ -364,10 +364,10 @@ def test_ownership_red_missing_role(tmp_path):
     assert p.returncode == 2
 
 
-def test_ownership_green_same_owner_under_workspace(tmp_path):
+def test_ownership_green_same_owner_under_gates(tmp_path):
     _repo_with_staged(
         tmp_path,
-        "workspace/test-creator/gates/R01/m001/test_gate.py",
+        "gates/R01/m001/test_gate.py",
         b"def test_x(): pass\n",
     )
     p = run_guard("--guard", "ownership", "--role", "test-creator(model-strong)",
@@ -378,13 +378,13 @@ def test_ownership_green_same_owner_under_workspace(tmp_path):
 def test_ownership_red_worker_touching_test_creator_gates(tmp_path):
     _repo_with_staged(
         tmp_path,
-        "workspace/test-creator/gates/R01/m001/test_gate.py",
+        "gates/R01/m001/test_gate.py",
         b"def test_x(): pass\n",
     )
     p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
                   "--repo", str(tmp_path))
     assert p.returncode == 2
-    assert "workspace/test-creator/gates/R01/m001/test_gate.py" in p.stderr
+    assert "gates/R01/m001/test_gate.py" in p.stderr
 
 
 def test_ownership_red_worker_cannot_edit_own_charter(tmp_path):
@@ -436,25 +436,28 @@ def test_all_registered_roles_have_workspace_and_charter():
 
 
 def test_one_way_workspace_dependency():
-    """One-way dependency law: permanent tests outside workspace/ never reference live workspace/ files."""
+    """One-way dependency law: permanent tests and frozen gates outside workspace/ never reference live workspace/ files."""
     import ast
     exempt = {(REPO / "tests" / "test_protocol_guards.py").resolve()}
     offenders: list[str] = []
-    for py in sorted((REPO / "tests").rglob("*.py")):
-        if py.resolve() in exempt or "__pycache__" in py.parts:
+    for root_dir in (REPO / "tests", REPO / "gates"):
+        if not root_dir.exists():
             continue
-        tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
-        doc_nodes = set()
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                if node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant):
-                    doc_nodes.add(node.body[0].value)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in doc_nodes:
-                if node.value == "workspace" or "workspace/" in node.value:
-                    offenders.append(f"{py.relative_to(REPO)}:{node.lineno}: {node.value!r}")
+        for py in sorted(root_dir.rglob("*.py")):
+            if py.resolve() in exempt or "__pycache__" in py.parts:
+                continue
+            tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
+            doc_nodes = set()
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                    if node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant):
+                        doc_nodes.add(node.body[0].value)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in doc_nodes:
+                    if node.value == "workspace" or "workspace/" in node.value:
+                        offenders.append(f"{py.relative_to(REPO)}:{node.lineno}: {node.value!r}")
     assert not offenders, (
-        "Permanent tests must not reference workspace/ (one-way dependency law):\n  "
+        "Permanent tests/gates must not reference workspace/ (one-way dependency law):\n  "
         + "\n  ".join(offenders[:20])
     )
 

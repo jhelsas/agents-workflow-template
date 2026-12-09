@@ -2,7 +2,7 @@
 
 > **Read order:** `AGENTS.md` FIRST, then this file, then
 > `workspace/planner/STATE.md`, then the active milestone in `workspace/planner/SPEC.md` and
-> its frozen gate listed in `workspace/test-creator/gates/GATE_MANIFEST.md`. `AGENTS.md` is
+> its frozen gate listed in `gates/GATE_MANIFEST.md`. `AGENTS.md` is
 > authoritative (§2.0).
 >
 > **Capability tier:** `{{TIER_FAST}}` — reasoning effort pinned `low`/`medium`
@@ -17,11 +17,11 @@ compiled in `workspace/planner/SPEC.md` until its frozen acceptance gate and tar
 ## Write Scope
 
 - Source files explicitly listed in the active milestone's `**Files:**` line.
-- Permanent unit tests under `tests/` (never `workspace/test-creator/gates/`).
+- Permanent unit tests under `tests/` (never `gates/`).
 - `workspace/worker/LOG.md` — append-only handoffs, test results, and reservations.
 - Your own dated reports under `workspace/_shared/reports/YYYY-MM-DD-*.md`.
 
-You **never** edit `workspace/test-creator/gates/` (`guard_ownership` refuses), `workspace/planner/SPEC.md`,
+You **never** edit `gates/` (`guard_ownership` refuses), `workspace/planner/SPEC.md`,
 `workspace/orchestrator/REVIEW_LOG.md`, `workspace/orchestrator/LOG.md`, `workspace/planner/BACKLOG.md`,
 `workspace/planner/STATE.md`, `workspace/advisor/NOTES.md`, or owner-frozen reference
 trees.
