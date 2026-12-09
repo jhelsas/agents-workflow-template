@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Materialize the diff reviewer input: git diff + acceptance criteria ONLY
-# (AGENTS.md §2.8 rule 3). This enforces the diff-only boundary at PACKAGING
-# time; the diff reviewer LLM's own runtime file access is NOT enforceable, and the
-# diff reviewer's discipline (§2.8 rule 3) remains the real gate.
+# Materialize the diff adjudicator input: git diff + acceptance criteria ONLY
+# (AGENTS.md §2.8 rule 3b). Enforces the diff-only boundary at PACKAGING time.
 #
 # Usage: bin/tw-review-diff <rev-range> [criteria-file]   (rev default: HEAD~1)
 # Allowlisted inputs only: at most two positional args (a revision range and an
@@ -14,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "$#" -gt 2 ]; then
   echo "[review-diff] VIOLATION: too many arguments ($#) -- the packet is" >&2
-  echo "              diff + acceptance criteria only (§2.8 rule 3);" >&2
+  echo "              diff + acceptance criteria only (§2.8 rule 3b);" >&2
   echo "              passed: $*" >&2
   exit 2
 fi
@@ -23,9 +21,9 @@ CRIT="${2:-}"
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 {
-  echo "# review-diff packaging (diff reviewer input)"
-  echo "## advisory: diff-only is enforced at packaging time only; runtime"
-  echo "## access by the diff reviewer LLM is not enforceable (runtime diff reviewer discipline)."
+  echo "# review-diff packaging (diff adjudicator input)"
+  echo "## advisory: diff-only is enforced at packaging time; the direct-call"
+  echo "## diff adjudicator receives only this packet and has no file tools."
   echo
   echo "## git diff ${REV}"
   git --no-pager diff "${REV}"

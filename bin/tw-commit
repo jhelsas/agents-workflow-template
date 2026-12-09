@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Commit staged changes with the repo-local identity workaround, the
-# mandatory Co-authored-by + Role trailers (AGENTS.md §2.5, §2.10 rules 1/5),
-# and the runtime protocol guards (tools/protocol_guards.py — §2.15).
-# Usage: bin/tw-commit "commit message" "role(model)"
-#   e.g. bin/tw-commit "M12: the floor fix" "worker({{WORKER_MODEL}})"
-# The message MUST also carry a body line 'Role: role(model)' (§2.10 rule 5);
+# Commit staged changes with repo-local identity, mandatory Co-authored-by +
+# Role trailers (AGENTS.md §2.5, §2.10 rules 1/5), and runtime protocol guards
+# (tools/protocol_guards.py — §2.15).
+#
+# Usage:
+#   bin/tw-commit "<commit message>" "<role(model)>"
+#   TW_COMMIT_PATHS=/tmp/my_paths.txt bin/tw-commit "<commit message>" "<role(model)>"
+#
+# The commit message MUST carry a body line 'Role: role(model)' (§2.10 rule 5);
 # the commit-trailer guard cross-checks it against the second argument.
 #
-# The role argument is REQUIRED and checked HERE, before any guard runs. The
-# former 'Co-authored-by: <host> unspecified' fallback could never satisfy the
-# commit-trailer guard, so a roleless invocation always died with the guard's
-# generic 'missing Role line' text, which names the wrong cause (Hazard 8/11:
-# a dead fallback whose failure mode misreports itself).
-#
-# Only STAGED changes are committed (§2.10): stage your deliverables first
-# (git add <paths>); the wrapper commits what is staged, nothing else.
+# Multi-session index hygiene:
+#   When multiple agent sessions share one working tree, set TW_COMMIT_PATHS to
+#   a file listing the exact repo-relative paths this commit owns (one per line).
+#   The `staged-scope` guard validates the claim and git commits with `--only`,
+#   leaving any other session's staged files untouched.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,25 +28,40 @@ MSG="$1"
 if [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
   echo "[tw-commit] ERROR: missing role argument (Hazard 8/11 dead fallback)." >&2
   echo "  usage: bin/tw-commit \"<message>\" \"<role(model)>\"" >&2
-  echo "  e.g.  bin/tw-commit \"M12: ...\" \"worker({{WORKER_MODEL}})\"" >&2
+  echo "  e.g.  bin/tw-commit \"feat: ...\" \"worker({{TIER_FAST}})\"" >&2
   echo "  The role is REQUIRED: it forms the Co-authored-by trailer and is" >&2
   echo "  cross-checked against the message's 'Role:' line (§2.10 rule 5)." >&2
   exit 2
 fi
 ROLE="$2"
-SIGNATURE="Co-authored-by: goose $ROLE"
+AGENT_HOST="${TW_AGENT_HOST:-agent}"
+HOST_TAG="$(hostname -s 2>/dev/null || hostname)"
+SIGNATURE="Co-authored-by: $AGENT_HOST $ROLE @ $HOST_TAG"
 
 FULL="$(mktemp)"
 trap 'rm -f "$FULL"' EXIT
 printf '%s\n\n%s\n' "$MSG" "$SIGNATURE" > "$FULL"
 
+# --- shared-index scope validation (when TW_COMMIT_PATHS is set) ---
+COMMIT_ONLY=()
+OWNERSHIP_ARGS=(--guard ownership --role "$ROLE" --repo .)
+if [ -n "${TW_COMMIT_PATHS:-}" ]; then
+  python3 tools/protocol_guards.py --guard staged-scope --repo . --paths-file "$TW_COMMIT_PATHS"
+  OWNERSHIP_ARGS+=(--paths-file "$TW_COMMIT_PATHS")
+  while IFS= read -r _p; do
+    case "$_p" in ''|'#'*) continue ;; esac
+    COMMIT_ONLY+=("$_p")
+  done < "$TW_COMMIT_PATHS"
+fi
+
 # --- runtime protocol guards (wired here so they are NOT dead code) ---
 python3 tools/protocol_guards.py --guard commit-trailer --role "$ROLE" \
         --message-file "$FULL"
 python3 tools/protocol_guards.py --guard append-only --repo .
+python3 tools/protocol_guards.py "${OWNERSHIP_ARGS[@]}"
 python3 tools/protocol_guards.py --guard packet-hash --repo .
 
-# ADAPT: the committing identity — repo-local so the commit does not depend
-# on the host's global git config.
+# ADAPT: repo-local committing identity so commits do not depend on host config.
 git -c user.name="{{OWNER_NAME}}" \
-    -c user.email="{{OWNER_EMAIL}}" commit -F "$FULL"
+    -c user.email="{{OWNER_EMAIL}}" commit -F "$FULL" \
+    ${COMMIT_ONLY:+--only -- "${COMMIT_ONLY[@]}"}

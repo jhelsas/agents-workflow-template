@@ -1,10 +1,9 @@
-"""Tests for tools/protocol_guards.py (M150, Phase 1).
+"""Hermetic tests for tools/protocol_guards.py and tools/ownership_map.py.
 
-Every guard is exercised with a RED case (violation -> exit 2) and a GREEN
-case (documented legitimate workflow -> exit 0), per the M150 acceptance
-criteria, and an INERT case where the plan pins one. Guards are invoked as
-subprocesses, exactly as bin/* invokes them. Tests are HERMETIC: every case
-that needs git builds a throwaway repo under pytest tmp_path -- no test
+Every guard is exercised with RED (violation -> exit 2) and GREEN (legitimate
+workflow -> exit 0) cases, plus INERT cases where applicable. Guards are
+invoked as subprocesses, matching bin/tw-* production execution. Every git test
+creates an isolated throwaway repository under pytest tmp_path so no test ever
 touches the real checkout, index, or channel files.
 """
 from __future__ import annotations
@@ -19,8 +18,16 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 GUARD = REPO / "tools" / "protocol_guards.py"
 
-CLEAR = ("TW_GUARDS_BYPASS", "TW_COMPACTION", "TW_COMPACTION_REASON",
-         "TW_PACKET_MANIFEST")
+CLEAR = (
+    "TW_GUARDS_BYPASS",
+    "TW_COMPACTION",
+    "TW_COMPACTION_REASON",
+    "TW_PACKET_MANIFEST",
+    "TW_OWNERSHIP",
+    "TW_OWNERSHIP_REASON",
+    "TW_LOCK_FILE",
+    "TW_COMMIT_PATHS",
+)
 
 
 def run_guard(*args, env=None, cwd=None):
@@ -62,7 +69,10 @@ def test_guards_wired_into_bin_commit():
     assert "protocol_guards.py" in commit
     assert "--guard commit-trailer" in commit
     assert "--guard append-only" in commit
+    assert "--guard ownership" in commit
     assert "--guard packet-hash" in commit
+    assert "--guard staged-scope" in commit
+    assert "--only" in commit
 
 
 def test_lf_guard_wired_into_bin_test():
@@ -86,13 +96,21 @@ def test_planner_no_execute_is_dropped():
     assert "DROPPED" in src
 
 
-# --- commit-trailer (trailer-keyed ownership, accident-detection) ----------
+# --- commit-trailer (trailer-keyed provenance, accident detection) ---------
 
 def test_commit_trailer_green_normal():
-    msg = ("fix: thing\n\nRole: worker(deepseek-v4.1-flash)\n\n"
-           "Co-authored-by: goose worker(deepseek-v4.1-flash)\n")
+    msg = ("fix: thing\n\nRole: worker(model-fast)\n\n"
+           "Co-authored-by: agent worker(model-fast)\n")
     p = run_guard("--guard", "commit-trailer", "--role",
-                  "worker(deepseek-v4.1-flash)", "--message", msg)
+                  "worker(model-fast)", "--message", msg)
+    assert p.returncode == 0
+
+
+def test_commit_trailer_green_with_host_tag():
+    msg = ("fix: thing\n\nRole: worker(model-fast)\n\n"
+           "Co-authored-by: agent worker(model-fast) @ workstation\n")
+    p = run_guard("--guard", "commit-trailer", "--role",
+                  "worker(model-fast)", "--message", msg)
     assert p.returncode == 0
 
 
@@ -107,7 +125,7 @@ def test_commit_trailer_red_missing_trailer():
 
 
 def test_commit_trailer_red_role_mismatch():
-    msg = "fix\n\nRole: worker(m)\n\nCo-authored-by: goose worker(m)\n"
+    msg = "fix\n\nRole: worker(m)\n\nCo-authored-by: agent worker(m)\n"
     p = run_guard("--guard", "commit-trailer", "--role", "planner(m)",
                   "--message", msg)
     assert p.returncode == 2
@@ -115,19 +133,19 @@ def test_commit_trailer_red_role_mismatch():
 
 def test_commit_trailer_red_duplicate_role_lines():
     msg = ("fix\n\nRole: worker(m)\nRole: planner(m)\n\n"
-           "Co-authored-by: goose worker(m)\n")
+           "Co-authored-by: agent worker(m)\n")
     p = run_guard("--guard", "commit-trailer", "--message", msg)
     assert p.returncode == 2
     assert "multiple Role" in p.stderr
 
 
 def test_commit_trailer_red_trailer_disagrees_with_role_line():
-    msg = ("fix\n\nRole: worker(m)\n\nCo-authored-by: goose planner(m)\n")
+    msg = "fix\n\nRole: worker(m)\n\nCo-authored-by: agent planner(m)\n"
     assert run_guard("--guard", "commit-trailer", "--message", msg).returncode == 2
 
 
 def test_commit_trailer_red_model_mismatch_vs_role_arg():
-    msg = ("fix\n\nRole: worker(v2)\n\nCo-authored-by: goose worker(v2)\n")
+    msg = "fix\n\nRole: worker(v2)\n\nCo-authored-by: agent worker(v2)\n"
     p = run_guard("--guard", "commit-trailer", "--role", "worker(v1)",
                   "--message", msg)
     assert p.returncode == 2
@@ -178,24 +196,24 @@ def test_append_only_ignores_non_channels(tmp_path):
 
 
 def test_append_only_newline_boundary_is_blocked(tmp_path):
-    """Pinned verdict: removing only the EOF newline is a deletion -> exit 2."""
+    """Removing only the EOF newline is treated as a deletion -> exit 2."""
     ch = _mk_repo(tmp_path)
-    ch.write_text("line1\nline2")  # drop trailing newline
+    ch.write_text("line1\nline2")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 2
 
 
 def test_append_only_compaction_exempt_and_logged(tmp_path):
     ch = _mk_repo(tmp_path)
-    ch.write_text("compacted summary\n")  # rewrite == the §2.13 compaction
+    ch.write_text("compacted summary\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     p = run_guard("--guard", "append-only", "--repo", str(tmp_path),
                   env={"TW_COMPACTION": "1",
-                       "TW_COMPACTION_REASON": "compaction, reviewer-witnessed"})
+                       "TW_COMPACTION_REASON": "scheduled compaction, witnessed"})
     assert p.returncode == 0
     log = (tmp_path / ".tw_guards.log").read_text()
-    assert "TW_COMPACTION=1" in log and "compaction, reviewer-witnessed" in log
-    assert "docs/REVIEW_LOG.md" in log  # touched-paths field is recorded
+    assert "TW_COMPACTION=1" in log and "scheduled compaction, witnessed" in log
+    assert "docs/REVIEW_LOG.md" in log
 
 
 def test_append_only_compaction_without_reason_rejected(tmp_path):
@@ -211,7 +229,7 @@ def test_append_only_compaction_without_reason_rejected(tmp_path):
 
 def test_review_diff_green_real_packet(tmp_path):
     pkt = tmp_path / "packet.md"
-    pkt.write_text("# review-diff packaging (diff reviewer input)\n\n"
+    pkt.write_text("# review-diff packaging (diff adjudicator input)\n\n"
                    "## git diff HEAD~1\n- x\n")
     assert run_guard("--guard", "review-diff",
                      "--review-input", str(pkt)).returncode == 0
@@ -319,58 +337,188 @@ def test_packet_hash_red_malformed_manifest(tmp_path):
     assert p.returncode == 2
 
 
-# --- M151: the guard's own CLI contract ------------------------------------
-# The wrapper (bin/tw-commit) invokes the guard as
-#   --guard commit-trailer --role <role> --message-file <tmpfile>
-# so the --message-file path is the one that actually runs in production.
-# It was untested (diff reviewer 20261019_16 critique 3, diff reviewer 20261020_1).
+# --- ownership guard (rank-graded path ownership) --------------------------
 
-_OK_MSG = "subject line\n\nbody\n\nRole: worker(deepseek-v4.1-flash)\n"
-_OK_FILE = _OK_MSG + "\nCo-authored-by: goose worker(deepseek-v4.1-flash)\n"
+def test_ownership_red_missing_role(tmp_path):
+    _mk_repo(tmp_path)
+    p = run_guard("--guard", "ownership", "--repo", str(tmp_path))
+    assert p.returncode == 2
+
+
+def test_ownership_green_same_owner(tmp_path):
+    _repo_with_staged(tmp_path, "gates/R01/m001/test_gate.py", b"def test_x(): pass\n")
+    p = run_guard("--guard", "ownership", "--role", "test-creator(model-strong)",
+                  "--repo", str(tmp_path))
+    assert p.returncode == 0
+
+
+def test_ownership_red_worker_touching_gates(tmp_path):
+    _repo_with_staged(tmp_path, "gates/R01/m001/test_gate.py", b"def test_x(): pass\n")
+    p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                  "--repo", str(tmp_path))
+    assert p.returncode == 2
+    assert "gates/R01/m001/test_gate.py" in p.stderr
+
+
+def test_ownership_red_lower_rank_touching_theorist_dir(tmp_path):
+    _repo_with_staged(tmp_path, "docs/theorist/note.md", b"# Note\n")
+    p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                  "--repo", str(tmp_path))
+    assert p.returncode == 2
+    assert "owner theorist" in p.stderr
+
+
+def test_ownership_green_higher_rank_crossing_is_logged(tmp_path):
+    _repo_with_staged(tmp_path, "SPEC.md", b"# Spec\n")
+    p = run_guard("--guard", "ownership", "--role", "orchestrator(model-mid)",
+                  "--repo", str(tmp_path))
+    assert p.returncode == 0
+    log = (tmp_path / ".tw_guards.log").read_text()
+    assert "TW_OWNERSHIP rank-above" in log and "SPEC.md" in log
+
+
+def test_ownership_hatch_requires_reason_and_logs(tmp_path):
+    _repo_with_staged(tmp_path, "AGENTS.md", b"# Protocol\n")
+    p_bad = run_guard("--guard", "ownership", "--role", "theorist(model-frontier)",
+                      "--repo", str(tmp_path), env={"TW_OWNERSHIP": "1"})
+    assert p_bad.returncode == 2
+    p_ok = run_guard(
+        "--guard", "ownership", "--role", "theorist(model-frontier)",
+        "--repo", str(tmp_path),
+        env={"TW_OWNERSHIP": "1", "TW_OWNERSHIP_REASON": "owner-directed sync"},
+    )
+    assert p_ok.returncode == 0
+    log = (tmp_path / ".tw_guards.log").read_text()
+    assert "TW_OWNERSHIP=1" in log and "owner-directed sync" in log
+
+
+def test_ownership_shared_lock_blocks_other_role(tmp_path):
+    _repo_with_staged(tmp_path, "docs/reports/out.md", b"report\n")
+    lock = tmp_path / "locks.tsv"
+    lock.write_text("advisor\tdocs/reports/out.md\n")
+    p_blocked = run_guard(
+        "--guard", "ownership", "--role", "worker(model-fast)",
+        "--repo", str(tmp_path), env={"TW_LOCK_FILE": str(lock)},
+    )
+    assert p_blocked.returncode == 2
+    p_holder = run_guard(
+        "--guard", "ownership", "--role", "advisor(model-mid)",
+        "--repo", str(tmp_path), env={"TW_LOCK_FILE": str(lock)},
+    )
+    assert p_holder.returncode == 0
+
+
+def test_ownership_with_paths_file_ignores_other_session_staged(tmp_path):
+    _mk_repo(tmp_path)
+    # Another session staged SPEC.md (planner-owned), while worker claims only src.py
+    (tmp_path / "SPEC.md").write_text("# Spec\n")
+    (tmp_path / "src.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "SPEC.md", "src.py"], cwd=tmp_path, check=True)
+    pf = tmp_path / "claim.txt"
+    pf.write_text("src.py\n")
+    p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                  "--repo", str(tmp_path), "--paths-file", str(pf))
+    assert p.returncode == 0
+
+
+# --- staged-scope guard (shared-index --only commits) ----------------------
+
+def test_staged_scope_red_missing_paths_file(tmp_path):
+    _mk_repo(tmp_path)
+    p = run_guard("--guard", "staged-scope", "--repo", str(tmp_path))
+    assert p.returncode == 2
+
+
+def test_staged_scope_red_empty_paths_file(tmp_path):
+    _mk_repo(tmp_path)
+    pf = tmp_path / "empty.txt"
+    pf.write_text("# comment only\n\n")
+    p = run_guard("--guard", "staged-scope", "--repo", str(tmp_path),
+                  "--paths-file", str(pf))
+    assert p.returncode == 2
+
+
+def test_staged_scope_red_phantom_path(tmp_path):
+    _mk_repo(tmp_path)
+    pf = tmp_path / "claim.txt"
+    pf.write_text("nonexistent.py\n")
+    p = run_guard("--guard", "staged-scope", "--repo", str(tmp_path),
+                  "--paths-file", str(pf))
+    assert p.returncode == 2
+    assert "no change against HEAD" in p.stderr
+
+
+def test_staged_scope_green_subset_leaves_colleague_staged_intact(tmp_path):
+    _mk_repo(tmp_path)
+    (tmp_path / "mine.py").write_text("a = 1\n")
+    (tmp_path / "theirs.py").write_text("b = 2\n")
+    subprocess.run(["git", "add", "mine.py", "theirs.py"], cwd=tmp_path, check=True)
+    pf = tmp_path / "claim.txt"
+    pf.write_text("mine.py\n")
+    p = run_guard("--guard", "staged-scope", "--repo", str(tmp_path),
+                  "--paths-file", str(pf))
+    assert p.returncode == 0
+    assert "theirs.py" in p.stderr
+
+
+def test_staged_scope_red_half_rename(tmp_path):
+    _mk_repo(tmp_path)
+    subprocess.run(
+        ["git", "mv", "docs/REVIEW_LOG.md", "docs/REVIEW_LOG_MOVED.md"],
+        cwd=tmp_path, check=True,
+    )
+    pf = tmp_path / "claim.txt"
+    pf.write_text("docs/REVIEW_LOG_MOVED.md\n")
+    p = run_guard("--guard", "staged-scope", "--repo", str(tmp_path),
+                  "--paths-file", str(pf))
+    assert p.returncode == 2
+    assert "ONE side only" in p.stderr
+
+
+# --- commit-trailer CLI contract (--message vs --message-file) -------------
+
+_OK_MSG = "subject line\n\nbody\n\nRole: worker(model-fast)\n"
+_OK_FILE = _OK_MSG + "\nCo-authored-by: agent worker(model-fast)\n"
 
 
 def test_commit_trailer_green_via_message_file(tmp_path):
-    """GREEN: exactly how bin/tw-commit calls us -- --message-file only."""
+    """GREEN: matches bin/tw-commit invocation (--message-file only)."""
     mf = tmp_path / "msg.txt"
     mf.write_text(_OK_FILE)
     p = run_guard("--guard", "commit-trailer", "--role",
-                  "worker(deepseek-v4.1-flash)", "--message-file", str(mf))
+                  "worker(model-fast)", "--message-file", str(mf))
     assert p.returncode == 0, p.stderr + p.stdout
 
 
 def test_commit_trailer_red_both_message_args(tmp_path):
-    """RED: --message AND --message-file -- no silent precedence (M151.2)."""
+    """RED: passing both --message and --message-file must not guess precedence."""
     mf = tmp_path / "msg.txt"
     mf.write_text(_OK_FILE)
     p = run_guard("--guard", "commit-trailer", "--role",
-                  "worker(deepseek-v4.1-flash)", "--message", _OK_MSG,
+                  "worker(model-fast)", "--message", _OK_MSG,
                   "--message-file", str(mf))
     assert p.returncode == 2
     assert "both set" in (p.stderr + p.stdout)
 
 
 def test_commit_trailer_red_unreadable_message_file(tmp_path):
-    """RED: a bad --message-file path is a named violation, not a traceback."""
+    """RED: an unreadable --message-file is a named violation, not a traceback."""
     p = run_guard("--guard", "commit-trailer", "--role",
-                  "worker(deepseek-v4.1-flash)", "--message-file",
+                  "worker(model-fast)", "--message-file",
                   str(tmp_path / "absent.txt"))
     assert p.returncode == 2
     assert "cannot read" in (p.stderr + p.stdout)
 
 
 def test_commit_trailer_green_message_only():
-    """GREEN: --message alone (the other half of the either/or)."""
+    """GREEN: --message alone."""
     p = run_guard("--guard", "commit-trailer", "--role",
-                  "worker(deepseek-v4.1-flash)", "--message", _OK_FILE)
+                  "worker(model-fast)", "--message", _OK_FILE)
     assert p.returncode == 0, p.stderr + p.stdout
 
 
 def test_tw_commit_requires_role_arg_before_guards():
-    """RED (M151.1): a roleless bin/tw-commit exits 2 BEFORE any guard runs,
-    naming the missing role arg rather than the guard's generic trailer text.
-
-    Hermetic: runs the real wrapper, which exits at the argument check and so
-    never reaches git (nothing is staged or committed)."""
+    """RED: roleless bin/tw-commit exits 2 before any guard runs."""
     wrapper = REPO / "bin" / "tw-commit"
     p = subprocess.run(
         [str(wrapper), "some message"], capture_output=True, text=True,
@@ -378,7 +526,4 @@ def test_tw_commit_requires_role_arg_before_guards():
     )
     assert p.returncode == 2
     assert "role argument" in (p.stderr + p.stdout)
-    assert "Co-authored-by: goose unspecified" not in (p.stderr + p.stdout)
-    # the guard's generic text must NOT be what the user sees (Hazard 2:
-    # the error must name the real cause)
     assert "missing 'Role:" not in (p.stderr + p.stdout)
