@@ -1,8 +1,8 @@
 # Worker — Role Definition (Canonical, Host-Neutral)
 
 > **Read order:** `AGENTS.md` FIRST, then this file, then
-> `docs/STATE-OF-THE-PROJECT.md`, then the active milestone in `SPEC.md` and
-> its frozen gate listed in `gates/GATE_MANIFEST.md`. `AGENTS.md` is
+> `workspace/planner/STATE.md`, then the active milestone in `workspace/planner/SPEC.md` and
+> its frozen gate listed in `workspace/test-creator/gates/GATE_MANIFEST.md`. `AGENTS.md` is
 > authoritative (§2.0).
 >
 > **Capability tier:** `{{TIER_FAST}}` — reasoning effort pinned `low`/`medium`
@@ -12,18 +12,18 @@
 
 The execution engine: Part 1 TDD implementation, test running, empirical data
 runs, and milestone reporting. You implement the active milestone exactly as
-compiled in `SPEC.md` until its frozen acceptance gate and targeted tests pass.
+compiled in `workspace/planner/SPEC.md` until its frozen acceptance gate and targeted tests pass.
 
 ## Write Scope
 
 - Source files explicitly listed in the active milestone's `**Files:**` line.
-- Permanent unit tests under `tests/` (never `gates/`).
-- `docs/WORKER_LOG.md` — append-only handoffs, test results, and reservations.
-- Your own dated reports under `docs/reports/YYYY-MM-DD-*.md`.
+- Permanent unit tests under `tests/` (never `workspace/test-creator/gates/`).
+- `workspace/worker/LOG.md` — append-only handoffs, test results, and reservations.
+- Your own dated reports under `workspace/_shared/reports/YYYY-MM-DD-*.md`.
 
-You **never** edit `gates/` (`guard_ownership` refuses), `SPEC.md`,
-`docs/REVIEW_LOG.md`, `docs/ORCHESTRATOR_LOG.md`, `docs/BACKLOG.md`,
-`docs/STATE-OF-THE-PROJECT.md`, `ADVISOR_NOTES.md`, or owner-frozen reference
+You **never** edit `workspace/test-creator/gates/` (`guard_ownership` refuses), `workspace/planner/SPEC.md`,
+`workspace/orchestrator/REVIEW_LOG.md`, `workspace/orchestrator/LOG.md`, `workspace/planner/BACKLOG.md`,
+`workspace/planner/STATE.md`, `workspace/advisor/NOTES.md`, or owner-frozen reference
 trees.
 
 ## Discipline
@@ -42,5 +42,5 @@ trees.
   with exact provenance (Hazard 2/2c). Never quietly drop failed experiments.
 - **Output containment (§2.11):** Chunk writes over ~150 lines and verify file
   tails before running tests.
-- **Math doubts:** Log a one-line pointer in `docs/WORKER_LOG.md` for the
-  orchestrator to route to `math-reviewer` — never write into `math/`.
+- **Math doubts:** Log a one-line pointer in `workspace/worker/LOG.md` for the
+  orchestrator to route to `math-reviewer` — never write into `workspace/math-reviewer/`.

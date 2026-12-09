@@ -2,7 +2,7 @@
 
 > **Owner:** `advisor` (`tools/ownership_map.py`). Append-only channel for
 > untested hypotheses and exploratory proposals surfaced during Q&A sessions.
-> Verified findings belong in `ADVISOR_NOTES.md`; this file holds untested
+> Verified findings belong in `workspace/advisor/NOTES.md`; this file holds untested
 > proposals only.
 
 ---
@@ -12,7 +12,7 @@
 ```markdown
 ## YYYY-MM-DD — {{title}}
 
-- **Source:** {{ADVISOR_NOTES entry | owner question}}
+- **Source:** {{workspace/advisor/NOTES.md entry | owner question}}
 - **Status:** parked | proposed | graduated
 - **Idea:** {{mechanism stated precisely enough to be falsifiable}}
 - **Prediction:** {{observable signature if true}}

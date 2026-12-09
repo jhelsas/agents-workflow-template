@@ -1,32 +1,30 @@
 #!/usr/bin/env python3
-"""Rank-graded ownership map (AGENTS.md §2.10 rule 1a).
+"""Convention-based rank-graded ownership map (AGENTS.md §2.10 rule 1a).
 
 SINGLE SOURCE OF TRUTH for:
   1. RANKS — each role's commit-precedence integer (higher = higher precedence).
-  2. OWNED — repo-relative paths and directory prefixes with a single owner.
-  3. SHARED — non-critical shared directories (writable by any role unless
-     locked via TW_LOCK_FILE).
+  2. Directory convention under `workspace/`:
+       - `workspace/<role>/**` -> OWNED by `<role>` (for any role in RANKS,
+         including `workspace/owner/**` at rank 9).
+       - `workspace/_archive/**` -> OWNED by `owner` (read-only archive).
+       - `workspace/_shared/**` -> SHARED (any role; optional `TW_LOCK_FILE`).
+  3. Protocol & charter paths (`OWNED`) outside `workspace/`:
+       - `AGENTS.md`, `roles/`, `tools/`, `bin/` are `planner`-owned so no
+         lower-rank role can edit its own charter or weaken protocol tooling.
+  4. Append-only channel predicate (`is_append_only_channel`), consumed by
+     `tools/protocol_guards.py` so channels never drift across two files.
 
-Everything not listed in OWNED or SHARED is UNMAPPED (writable, fail-open).
-`tools/protocol_guards.py` imports this module for the `ownership` guard; no
-other file should maintain a duplicate copy (Hazard 1).
-
-Rank rule (§2.10 rule 1a):
-  - Same owner -> pass.
-  - Strictly higher rank -> pass and log crossing to `.tw_guards.log` (the
-    lower-ranked owner notes any disagreement on its channel and escalates to
-    the project owner).
-  - Equal or lower rank -> refuse (exit 2) unless `TW_OWNERSHIP=1` and a
-    non-empty `TW_OWNERSHIP_REASON` are set (logged to `.tw_guards.log`).
-  - Unknown committing roles default to rank 0 (fail-closed).
+Harness-detachability invariant:
+  Deleting `workspace/` must leave all production code, permanent `tests/`,
+  and user-facing project documentation intact; only harness coordination
+  state lives under `workspace/`.
 """
 from __future__ import annotations
 
-# Commit-precedence ladder. Rank governs commit-time write precedence, not
-# decision authority: direct-call gates (rank 0) return verdicts only and write
-# nothing; the orchestrator (rank 7) lands mechanical status/log updates across
-# lower-ranked channels without needing a hatch on routine commits, while still
-# sitting strictly below owner-only paths (rank 9).
+# Commit-precedence ladder (commit write precedence, not decision authority).
+# Direct-call gates (rank 0) return verdicts only; orchestrator (rank 7) lands
+# mechanical status/log updates across lower-ranked roles while sitting below
+# owner-only paths (rank 9).
 RANKS: dict[str, int] = {
     "plan-reviewer": 0,
     "test-validator": 0,
@@ -41,36 +39,12 @@ RANKS: dict[str, int] = {
     "owner": 9,
 }
 
-# OWNED paths and slash-anchored directory prefixes.
-# Adopting projects: add frozen reference trees here as `"reference_pkg/": "owner"`
-# so every non-owner commit touching them is refused by the ownership guard.
+# Explicit OWNED paths outside `workspace/<role>/` (protocol, charters,
+# wrappers, and optional owner-frozen reference baselines).
+# Adopting projects: pin frozen reference trees here as `"reference_pkg/": "owner"`.
 OWNED: dict[str, str] = {
-    # Stable append-only channels (one owner per channel, §2.8 rule 2)
-    "SPEC.md": "planner",
-    "ADVISOR_NOTES.md": "advisor",
-    "docs/REVIEW_LOG.md": "orchestrator",
-    "docs/ORCHESTRATOR_LOG.md": "orchestrator",
-    "docs/WORKER_LOG.md": "worker",
-    "docs/STATE-OF-THE-PROJECT.md": "planner",
-    "docs/IDEAS-REVIEWER.md": "test-creator",
-    "docs/IDEAS-ADVISOR.md": "advisor",
-    "docs/BACKLOG.md": "planner",
-    "math/MATH-REVIEW.md": "math-reviewer",
-    # Protocol and canonical role definition files
     "AGENTS.md": "planner",
-    "roles/orchestrator.md": "orchestrator",
-    "roles/planner.md": "planner",
-    "roles/test-creator.md": "test-creator",
-    "roles/diff-adjudicator.md": "diff-adjudicator",
-    "roles/worker.md": "worker",
-    "roles/advisor.md": "advisor",
-    "roles/math-reviewer.md": "math-reviewer",
-    "roles/theorist.md": "theorist",
-    # Governed directories (trailing slash enforces prefix-only matching)
-    "gates/": "test-creator",
-    "docs/theorist/": "theorist",
-    "formal/": "planner",
-    # Guard tooling and command wrappers (single owner)
+    "roles/": "planner",
     "tools/protocol_guards.py": "planner",
     "tools/ownership_map.py": "planner",
     "bin/tw-commit": "planner",
@@ -80,17 +54,64 @@ OWNED: dict[str, str] = {
 }
 
 # SHARED prefixes: writable by any role unless gated by TW_LOCK_FILE.
-SHARED: tuple[str, ...] = ("docs/reports/", "docs/specs/", ".agents/")
+SHARED: tuple[str, ...] = ("workspace/_shared/", ".agents/")
+
+# Reserved workspace subdirectories with special ownership semantics.
+WORKSPACE_ROOT = "workspace/"
+ARCHIVE_PREFIX = "workspace/_archive/"
+SHARED_PREFIX = "workspace/_shared/"
+
+# Top-level append-only channel filenames under `workspace/<role>/`, plus
+# specific nested append-only manifests. Single-sourced here for guard_append_only.
+APPEND_ONLY_NAMES: frozenset[str] = frozenset({
+    "SPEC.md",
+    "STATE.md",
+    "BACKLOG.md",
+    "INVARIANTS.md",
+    "LOG.md",
+    "REVIEW_LOG.md",
+    "REGISTRAR.md",
+    "NOTES.md",
+    "IDEAS.md",
+    "MATH-REVIEW.md",
+})
+APPEND_ONLY_EXACT: frozenset[str] = frozenset({
+    "workspace/test-creator/gates/GATE_MANIFEST.md",
+})
+
+
+def _norm(path: str) -> str:
+    return path.rstrip("/") if path.endswith("/") and len(path) > 1 else path
+
+
+def _workspace_owner(p: str) -> str | None:
+    """Resolve `workspace/<segment>/...` ownership by directory convention."""
+    if not p.startswith(WORKSPACE_ROOT):
+        return None
+    if p == "workspace":
+        return "planner"
+    rest = p[len(WORKSPACE_ROOT):]
+    segment = rest.split("/", 1)[0]
+    if segment == "_shared":
+        return None
+    if segment == "_archive":
+        return "owner"
+    if segment in RANKS:
+        return segment
+    # Unknown subdirectory under workspace/ fails closed to planner-owned.
+    return "planner"
 
 
 def classify(path: str) -> str:
     """Classify a repo-relative path: 'owned' | 'shared' | 'unmapped'."""
-    p = path.rstrip("/") if path.endswith("/") and len(path) > 1 else path
+    p = _norm(path)
     if p in OWNED:
         return "owned"
     for prefix in SHARED:
         if p.startswith(prefix) or (p + "/").startswith(prefix):
             return "shared"
+    if p.startswith(WORKSPACE_ROOT) or p == "workspace":
+        return "owned"
     for owned in OWNED:
         if owned.endswith("/") and p.startswith(owned):
             return "owned"
@@ -99,9 +120,14 @@ def classify(path: str) -> str:
 
 def owner_of(path: str) -> str | None:
     """Return the owning role for an OWNED path, or None for shared/unmapped."""
-    p = path.rstrip("/") if path.endswith("/") and len(path) > 1 else path
+    p = _norm(path)
     if p in OWNED:
         return OWNED[p]
+    for prefix in SHARED:
+        if p.startswith(prefix) or (p + "/").startswith(prefix):
+            return None
+    if p.startswith(WORKSPACE_ROOT) or p == "workspace":
+        return _workspace_owner(p)
     for owned, role in OWNED.items():
         if owned.endswith("/") and p.startswith(owned):
             return role
@@ -111,3 +137,17 @@ def owner_of(path: str) -> str | None:
 def rank_of(role: str) -> int:
     """Return a role's commit-precedence rank; unknown roles fail closed (0)."""
     return RANKS.get(role, 0)
+
+
+def is_append_only_channel(path: str) -> bool:
+    """True if `path` is a governed append-only channel under `workspace/`."""
+    p = _norm(path)
+    if p in APPEND_ONLY_EXACT:
+        return True
+    if not p.startswith(WORKSPACE_ROOT):
+        return False
+    parts = p.split("/")
+    # Direct child of `workspace/<role>/<filename>` for any live role.
+    if len(parts) == 3 and parts[1] in RANKS and parts[2] in APPEND_ONLY_NAMES:
+        return True
+    return False

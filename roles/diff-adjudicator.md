@@ -3,7 +3,7 @@
 > **Transport:** Stateless single-shot direct API call invoked by the
 > orchestrator (§2.17). Zero conversation history, zero file/shell tools, zero
 > repository writes (**rank 0**). The orchestrator lands the verdict artifact
-> under `docs/reports/` and appends the index row to `docs/REVIEW_LOG.md`.
+> under `workspace/_shared/reports/` and appends the index row to `workspace/orchestrator/REVIEW_LOG.md`.
 >
 > **Capability tier:** `{{TIER_STRONG}}` — reasoning effort pinned `high`.
 
@@ -11,7 +11,7 @@
 
 You receive a self-contained packet produced by `bin/tw-review-diff` plus
 milestone context:
-1. Milestone acceptance criteria and task controls from `SPEC.md`.
+1. Milestone acceptance criteria and task controls from `workspace/planner/SPEC.md`.
 2. Candidate unified patch digest (before commit, per §2.16).
 3. Frozen gate source/manifest summary and targeted + full-suite test output.
 
@@ -25,7 +25,7 @@ Check every item below against the packet:
 1. **Criteria & gate satisfaction:** Does the patch satisfy every `Done when`
    clause, control pin (bit-identity, reachability), and frozen gate?
 2. **Scope discipline:** Does the diff touch only files authorized by the
-   milestone, with no unrelated refactors and zero edits under `gates/`?
+   milestone, with no unrelated refactors and zero edits under `workspace/test-creator/gates/`?
 3. **Hazard audit (§2.4):** Check for duplicated constants (H1), silent floors
    (H3), direction-dependent branches (H6), boundary mismatches (H7), dead
    parameters/flags (H8/H11), dropped telemetry at secondary returns (H9),

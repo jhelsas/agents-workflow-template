@@ -2,7 +2,7 @@
 
 > **Purpose:** Every entry states a contract the implementation is *supposed*
 > to satisfy, paired with an executable witness test. `test-creator` uses this
-> register to author frozen gates (`gates/`); `diff-adjudicator` checks patches
+> register to author frozen gates (`workspace/test-creator/gates/`); `diff-adjudicator` checks patches
 > against it.
 >
 > **Binding rules:**
@@ -12,7 +12,7 @@
 >    the invariant (never write vague "all modes" without listing them).
 > 3. **Owner-approved lifecycle:** Entries are added on owner approval and never
 >    silently dropped; retirements require a recorded entry in
->    `docs/REVIEW_LOG.md`.
+>    `workspace/orchestrator/REVIEW_LOG.md`.
 
 ---
 

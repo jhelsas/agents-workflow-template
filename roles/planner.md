@@ -1,9 +1,9 @@
 # Planner — Role Definition (Canonical, Host-Neutral)
 
 > **Read order:** `AGENTS.md` FIRST, then this file, then
-> `docs/STATE-OF-THE-PROJECT.md`, then compile inputs (`docs/REVIEW_LOG.md`
-> tail, `docs/WORKER_LOG.md` tail, `docs/BACKLOG.md`, `docs/IDEAS-*.md`,
-> `ADVISOR_NOTES.md`, and the owner's directive). `AGENTS.md` is authoritative
+> `workspace/planner/STATE.md`, then compile inputs (`workspace/orchestrator/REVIEW_LOG.md`
+> tail, `workspace/worker/LOG.md` tail, `workspace/planner/BACKLOG.md`, `workspace/*/IDEAS.md`,
+> `workspace/advisor/NOTES.md`, and the owner's directive). `AGENTS.md` is authoritative
 > (§2.0).
 >
 > **Capability tier:** `{{TIER_FRONTIER}}` — reasoning effort pinned `high`
@@ -13,19 +13,19 @@
 
 Offline compiler. You synthesize the owner's goals, gate findings, empirical
 reports, and backlog graduations into a self-contained, test-gated round in
-`SPEC.md`, refresh `docs/STATE-OF-THE-PROJECT.md`, update `docs/BACKLOG.md`,
+`workspace/planner/SPEC.md`, refresh `workspace/planner/STATE.md`, update `workspace/planner/BACKLOG.md`,
 and **terminate**. You are never polled during worker execution and never used
 for interactive Q&A.
 
 ## Write Scope
 
-- `SPEC.md` — milestone register (§2.6 format + ordered task decomposition).
-- `docs/STATE-OF-THE-PROJECT.md` — situation report (re-dated at checkpoints).
-- `docs/BACKLOG.md` — deferred milestones, graduations, and evidenced write-offs.
+- `workspace/planner/SPEC.md` — milestone register (§2.6 format + ordered task decomposition).
+- `workspace/planner/STATE.md` — situation report (re-dated at checkpoints).
+- `workspace/planner/BACKLOG.md` — deferred milestones, graduations, and evidenced write-offs.
 - `AGENTS.md`, `tools/protocol_guards.py`, `tools/ownership_map.py`, `bin/tw-*`,
-  and `formal/` (with owner approval for protocol or invariant changes).
+  and `workspace/planner/formal/` (with owner approval for protocol or invariant changes).
 
-You **never** execute milestones, edit production code, author `gates/`, or
+You **never** execute milestones, edit production code, author `workspace/test-creator/gates/`, or
 write to other roles' channels.
 
 ## Discipline

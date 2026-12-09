@@ -44,20 +44,6 @@ import sys
 
 OK, VIOLATION = 0, 2
 
-# Stable append-only channels (AGENTS.md §2.8 rule 2). One owner each.
-CHANNELS = (
-    "SPEC.md",
-    "ADVISOR_NOTES.md",
-    "docs/REVIEW_LOG.md",
-    "docs/ORCHESTRATOR_LOG.md",
-    "docs/WORKER_LOG.md",
-    "docs/STATE-OF-THE-PROJECT.md",
-    "docs/IDEAS-REVIEWER.md",
-    "docs/IDEAS-ADVISOR.md",
-    "docs/BACKLOG.md",
-    "math/MATH-REVIEW.md",
-)
-
 ROLE_RE = re.compile(r"^Role:\s*([A-Za-z0-9_.\-]+)\(([^)]+)\)\s*$", re.M)
 COAUTHOR_RE = re.compile(
     r"^Co-authored-by:\s*[A-Za-z0-9_.\-]+\s+([A-Za-z0-9_.\-]+)\(([^)]+)\)"
@@ -86,6 +72,13 @@ def _log_line(repo: str, text: str) -> None:
     stamp = _dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
     with open(os.path.join(repo, GUARDS_LOG), "a", encoding="utf-8") as fh:
         fh.write(f"{stamp} | {text}\n")
+
+
+def _load_ownership_map():
+    """Import tools/ownership_map.py lazily where map rules are consulted."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ownership_map  # noqa: E402
+    return ownership_map
 
 
 def _bypass_names() -> tuple[set[str], str | None]:
@@ -136,7 +129,7 @@ def guard_ping(args) -> int:
 
 
 def guard_commit_trailer(args) -> int:
-    """Trailer parser (AGENTS.md §2.5, §2.10 rule 5).
+    """Trailer parser (AGENTS.md §2.5, §2.10 rule 4).
 
     Requires exactly ONE 'Role: <role>(<model>)' line in the message body and
     a matching 'Co-authored-by: <host> <role>(<model>)[ @ <machine>]' trailer.
@@ -168,14 +161,14 @@ def guard_commit_trailer(args) -> int:
     if not role_lines:
         return _fail(
             "commit-trailer",
-            "missing 'Role: <role>(<model>)' line -- add it (§2.10 rule 5)",
+            "missing 'Role: <role>(<model>)' line -- add it (§2.10 rule 4)",
         )
     if len(role_lines) > 1:
         return _fail(
             "commit-trailer",
             "ambiguous: multiple Role lines found ("
             + "; ".join(repr(ln) for ln in role_lines)
-            + ") -- keep exactly one (§2.10 rule 5)",
+            + ") -- keep exactly one (§2.10 rule 4)",
         )
     roles = ROLE_RE.findall(msg)
     role, model = roles[0]
@@ -203,20 +196,32 @@ def guard_commit_trailer(args) -> int:
     return _pass("commit-trailer", f"role={role}({model})")
 
 
-def _staged_channel_deletions(repo: str) -> list[tuple[str, str]]:
-    out = []
-    for ch in CHANNELS:
-        proc = subprocess.run(
-            ["git", "diff", "--cached", "--numstat", "--", ch],
-            cwd=repo, capture_output=True, text=True,
-        )
-        for line in proc.stdout.splitlines():
-            parts = line.split("\t")
-            if len(parts) < 3:
-                continue
-            _added, deleted, path = parts[0], parts[1], parts[2]
-            if deleted not in ("0", "-"):
-                out.append((path, deleted))
+def _staged_channel_deletions(
+    repo: str, targets: list[str] | None = None
+) -> list[tuple[str, str]]:
+    """Return `(path, deleted_count)` for staged append-only channel deletions.
+
+    Channel membership is single-sourced from `ownership_map.is_append_only_channel`
+    (Hazard 1 — no duplicate path list in this file).
+    """
+    om = _load_ownership_map()
+    proc = subprocess.run(
+        ["git", "diff", "--cached", "--numstat"],
+        cwd=repo, capture_output=True, text=True,
+    )
+    allowed = set(targets) if targets is not None else None
+    out: list[tuple[str, str]] = []
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        _added, deleted, path = parts[0], parts[1], parts[2]
+        if allowed is not None and path not in allowed:
+            continue
+        if not om.is_append_only_channel(path):
+            continue
+        if deleted not in ("0", "-"):
+            out.append((path, deleted))
     return out
 
 
@@ -227,6 +232,13 @@ def guard_append_only(args) -> int:
     TW_COMPACTION_REASON must be non-empty (Hazard 8) and the exemption plus
     touched paths are recorded to .tw_guards.log.
     """
+    targets: list[str] | None = None
+    paths_file = getattr(args, "paths_file", None)
+    if paths_file:
+        targets, err = _read_paths_file(paths_file)
+        if err is not None:
+            return _fail("append-only", err)
+
     if os.environ.get("TW_COMPACTION") == "1":
         reason = os.environ.get("TW_COMPACTION_REASON", "").strip()
         if not reason:
@@ -236,11 +248,11 @@ def guard_append_only(args) -> int:
                 "a §2.13 exemption must record its reason (Hazard 8)",
             )
         touched = ",".join(
-            p for p, _ in _staged_channel_deletions(args.repo)
+            p for p, _ in _staged_channel_deletions(args.repo, targets)
         ) or "(no deletions)"
         _log_line(args.repo, f"TW_COMPACTION=1 | {touched} | {reason}")
         return _pass("append-only", "exempt (TW_COMPACTION=1, §2.13; logged)")
-    bad = _staged_channel_deletions(args.repo)
+    bad = _staged_channel_deletions(args.repo, targets)
     if bad:
         listing = ", ".join(f"{p} (-{d})" for p, d in bad)
         return _fail(
@@ -360,28 +372,17 @@ def _own_listing(seq: list[tuple[str, str]]) -> str:
     return ", ".join(f"{p} (owner {o})" for p, o in seq)
 
 
-def _load_ownership_map():
-    """Import tools/ownership_map.py lazily from guard_ownership only.
-
-    Deferred so standalone test copies of protocol_guards.py that exercise
-    unrelated guards do not require ownership_map.py in their import path,
-    while guard_ownership fails loudly if the map is missing.
-    """
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import ownership_map  # noqa: E402
-    return ownership_map
-
-
 def guard_ownership(args) -> int:
     """Rank-graded ownership of commit paths (AGENTS.md §2.10 rule 1a).
 
     Checks either the claimed paths (`--paths-file`, when committing with
     `git commit --only`) or all staged paths (`git diff --cached`).
-      - OWNED paths: same owner passes; strictly higher rank passes and logs
-        to `.tw_guards.log`; equal or lower rank refuses (exit 2) unless
-        `TW_OWNERSHIP=1` + non-empty `TW_OWNERSHIP_REASON` (logged).
-      - SHARED paths: writable unless claimed by another role in `TW_LOCK_FILE`
-        (tab-separated `<role>\\t<path>` lines).
+      - OWNED paths (`workspace/<role>/**`, `workspace/_archive/**`, `roles/`,
+        `AGENTS.md`, guard tooling): same owner passes; strictly higher rank
+        passes and logs to `.tw_guards.log`; equal or lower rank refuses
+        (exit 2) unless `TW_OWNERSHIP=1` + non-empty `TW_OWNERSHIP_REASON`.
+      - SHARED paths (`workspace/_shared/**`, `.agents/`): writable unless
+        claimed by another role in `TW_LOCK_FILE` (`<role>\\t<path>`).
       - UNMAPPED paths: writable (fail-open).
     """
     role_arg = (args.role or "").strip()
@@ -477,20 +478,7 @@ def guard_ownership(args) -> int:
 
 
 def guard_staged_scope(args) -> int:
-    """Validate an explicit path claim for shared-index `--only` commits.
-
-    In a tree shared by multiple concurrent sessions, a plain `git commit`
-    sweeps every path staged in the shared index. Pairing this guard with
-    `git commit --only -- <claimed paths>` makes sweeping structurally
-    impossible without unstaging another session's work:
-      - `--paths-file` must exist and list at least one path (fail-closed).
-      - Every claimed path must have a real change against HEAD (prevents
-        typos or phantom no-op claims).
-      - If a rename/copy is touched, both source and destination must be
-        claimed (otherwise `--only` turns a move into a copy).
-      - Unclaimed staged paths are reported as an informational note and left
-        untouched.
-    """
+    """Validate an explicit path claim for shared-index `--only` commits."""
     paths_file = getattr(args, "paths_file", None)
     if not paths_file:
         return _fail(

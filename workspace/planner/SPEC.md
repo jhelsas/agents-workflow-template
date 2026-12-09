@@ -1,9 +1,9 @@
 # SPEC.md — Milestone Register
 
 > **Owner:** `planner` (`tools/ownership_map.py`). Compiled from the owner's
-> goals, `docs/REVIEW_LOG.md` findings, `ADVISOR_NOTES.md`, and `docs/BACKLOG.md`
+> goals, `workspace/orchestrator/REVIEW_LOG.md` findings, `workspace/advisor/NOTES.md`, and `workspace/planner/BACKLOG.md`
 > graduations. Every compiled round must pass the `plan-reviewer` direct-call
-> gate before `test-creator` authors frozen gates under `gates/`
+> gate before `test-creator` authors frozen gates under `workspace/test-creator/gates/`
 > (`AGENTS.md §2.16`).
 >
 > **Compaction (`AGENTS.md §2.13`):** Closed rounds collapse into the summary
@@ -25,7 +25,7 @@ Open items carried forward (no-open-item-lost check): none.
 
 ## Round {{N}} — {{TITLE}} (ACTIVE)
 
-**Source:** Owner directive (`{{DATE}}`), prior gate verdicts (`docs/REVIEW_LOG.md`).
+**Source:** Owner directive (`{{DATE}}`), prior gate verdicts (`workspace/orchestrator/REVIEW_LOG.md`).
 
 **State at compile (`{{DATE}}`):** One concise paragraph citing current test
 baseline and committed artifacts (Hazard 2).
@@ -46,7 +46,7 @@ changes and the falsifier for each hypothesis.
 ### Milestone `m001` — {{TITLE}}
 
 **Files:** `{{package}}/{{module}}.py`
-**Gate:** `gates/R{{N}}/m001/test_gate.py` (`RED-first`)
+**Gate:** `workspace/test-creator/gates/R{{N}}/m001/test_gate.py` (`RED-first`)
 **Test:** `bin/tw-test tests/test_{{module}}.py -q`
 **Done when:** Frozen gate turns green, controls pass, and `bin/tw-suite` has zero regressions.
 **Status:** pending
@@ -54,7 +54,7 @@ changes and the falsifier for each hypothesis.
 #### Task 1.1 — {{TITLE}}
 
 **Files:** `{{package}}/{{module}}.py`
-**Test:** `bin/tw-test gates/R{{N}}/m001/test_gate.py -q`
+**Test:** `bin/tw-test workspace/test-creator/gates/R{{N}}/m001/test_gate.py -q`
 **Done when:** Frozen gate passes and existing suite stays green.
 **Controls:** Default-off bit-identity pin + reachability probe.
 **Markers / veto floors:** {{observable quantity and falsification threshold}}.

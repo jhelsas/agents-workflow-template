@@ -3,7 +3,7 @@
 > **Owner:** `test-creator` (`tools/ownership_map.py`). Append-only channel for
 > edge cases, invariants, hypotheses, and candidate falsifiers noticed while
 > designing frozen acceptance gates. Earlier entries are never edited; when an
-> idea graduates into `SPEC.md`, append a graduation line citing the round and
+> idea graduates into `workspace/planner/SPEC.md`, append a graduation line citing the round and
 > milestone.
 
 ---

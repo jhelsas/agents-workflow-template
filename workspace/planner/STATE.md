@@ -32,7 +32,7 @@ Later goals must never weaken earlier ones.
 |---|---|
 | `{{package}}/` | Core implementation |
 | `tests/` | Permanent test suite (baseline verified via `bin/tw-suite`) |
-| `gates/` | Frozen pre-execution acceptance gates (`gates/GATE_MANIFEST.md`) |
+| `workspace/test-creator/gates/` | Frozen pre-execution acceptance gates (`workspace/test-creator/gates/GATE_MANIFEST.md`) |
 | `tools/` | Runtime protocol guards & ownership map |
 | `roles/` | Canonical host-neutral role definitions and direct-call rubrics |
 | `docs/` | Append-only inter-agent channels, specs, reports, theorist notes |
@@ -42,31 +42,31 @@ Later goals must never weaken earlier ones.
 
 | Channel | Owner |
 |---|---|
-| `SPEC.md` / `docs/STATE-OF-THE-PROJECT.md` / `docs/BACKLOG.md` | `planner` |
-| `docs/ORCHESTRATOR_LOG.md` / `docs/REVIEW_LOG.md` | `orchestrator` |
-| `docs/WORKER_LOG.md` | `worker` |
-| `docs/IDEAS-REVIEWER.md` / `gates/` | `test-creator` |
-| `ADVISOR_NOTES.md` / `docs/IDEAS-ADVISOR.md` | `advisor` |
-| `docs/theorist/` | `theorist` *(optional)* |
-| `math/MATH-REVIEW.md` | `math-reviewer` *(optional)* |
-| `docs/INVARIANTS.md` | owner-approved |
+| `workspace/planner/SPEC.md` / `workspace/planner/STATE.md` / `workspace/planner/BACKLOG.md` | `planner` |
+| `workspace/orchestrator/LOG.md` / `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` |
+| `workspace/worker/LOG.md` | `worker` |
+| `workspace/test-creator/IDEAS.md` / `workspace/test-creator/gates/` | `test-creator` |
+| `workspace/advisor/NOTES.md` / `workspace/advisor/IDEAS.md` | `advisor` |
+| `workspace/theorist/` | `theorist` *(optional)* |
+| `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` *(optional)* |
+| `workspace/owner/INVARIANTS.md` | owner-approved |
 
 ## 5. Active Work
 
-{{Active round in `SPEC.md`, current milestone status, and next decision point.}}
+{{Active round in `workspace/planner/SPEC.md`, current milestone status, and next decision point.}}
 
 ## 6. Quick Pointers
 
 | Question | Location |
 |---|---|
-| Operating protocol | [AGENTS.md](../AGENTS.md) |
-| Active milestones | [SPEC.md](../SPEC.md) |
-| Frozen acceptance gates | [GATE_MANIFEST.md](../gates/GATE_MANIFEST.md) |
-| Gate verdicts index | [REVIEW_LOG.md](REVIEW_LOG.md) |
-| Orchestrator ledger | [ORCHESTRATOR_LOG.md](ORCHESTRATOR_LOG.md) |
-| Worker handoffs | [WORKER_LOG.md](WORKER_LOG.md) |
+| Operating protocol | [AGENTS.md](../../AGENTS.md) |
+| Active milestones | [SPEC.md](SPEC.md) |
+| Frozen acceptance gates | [GATE_MANIFEST.md](../workspace/test-creator/gates/GATE_MANIFEST.md) |
+| Gate verdicts index | [REVIEW_LOG.md](../orchestrator/REVIEW_LOG.md) |
+| Orchestrator ledger | [ORCHESTRATOR_LOG.md](../orchestrator/LOG.md) |
+| Worker handoffs | [WORKER_LOG.md](../worker/LOG.md) |
 | Deferred & written-off items | [BACKLOG.md](BACKLOG.md) |
-| Executable contracts | [INVARIANTS.md](INVARIANTS.md) |
+| Executable contracts | [INVARIANTS.md](../owner/INVARIANTS.md) |
 
 ## 7. Running Tests and Commands
 

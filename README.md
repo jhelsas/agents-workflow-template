@@ -7,32 +7,37 @@ The repository mirrors the **root of an adopting project**. Copy everything
 (except this `README.md`) into your project root and replace the placeholders
 listed in §4.
 
+**Harness-detachability invariant:** All harness coordination state lives under
+`workspace/<role>/`. Production code, permanent `tests/`, and user-facing
+project docs live at the repository root and stay completely intact if
+`workspace/` is deleted.
+
 ---
 
 ## 1. Architecture in One Page
 
-The workflow separates **6 stateful session roles** (which own channels and
-execute bounded turns) from **5 stateless direct-call gates** (single-shot,
-tool-less verification calls invoked by the orchestrator).
+The workflow separates **6 stateful session roles** (each owning its own
+`workspace/<role>/` directory by convention) from **5 stateless direct-call
+gates** (single-shot, tool-less verification calls invoked by the orchestrator).
 
 ### Session Roles
 
-| Role | Tier | Responsibility | Never Does |
-|---|---|---|---|
-| **owner** | Human | Sets goals, approves invariants and scope, arbitrates escalations | — |
-| **orchestrator** | `{{TIER_MID}}` | Runs the round loop, dispatches sessions & direct-call gates, lands mechanical log/status updates | Invents scope, edits production code |
-| **planner** | `{{TIER_FRONTIER}}` | Compiles `SPEC.md` rounds, owns `STATE` and `BACKLOG`, terminates after compile | Executes milestones, chats |
-| **test-creator** | `{{TIER_STRONG}}` | Authors frozen acceptance gates under `gates/` before worker runs | Edits production code |
-| **worker** | `{{TIER_FAST}}` | Executes the Part 1 TDD loop against frozen gates, runs experiments | Compiles specs, edits `gates/` |
-| **advisor** | `{{TIER_FAST}}` | On-demand Q&A, sanity checks, empirical spot verification | Compiles specs, executes milestones, gates |
-| **theorist** *(opt.)* | `{{TIER_FRONTIER}}` | Mathematical derivations, paper-ready analysis, cross-model review | Bypasses frozen gates or specs |
+| Role | Tier | Workspace | Responsibility | Never Does |
+|---|---|---|---|---|
+| **owner** | Human | `workspace/owner/` | Sets goals, approves invariants (`INVARIANTS.md`) and scope, arbitrates | — |
+| **orchestrator** | `{{TIER_MID}}` | `workspace/orchestrator/` | Runs the round loop, invokes direct-call gates, lands mechanical log/status updates | Invents scope, edits production code |
+| **planner** | `{{TIER_FRONTIER}}` | `workspace/planner/` | Compiles `SPEC.md`, owns `STATE.md`/`BACKLOG.md`, terminates after compile | Executes milestones, chats |
+| **test-creator** | `{{TIER_STRONG}}` | `workspace/test-creator/` | Authors frozen acceptance gates under `gates/` before worker runs | Edits production code |
+| **worker** | `{{TIER_FAST}}` | `workspace/worker/` | Executes the Part 1 TDD loop against frozen gates, runs experiments | Compiles specs, edits `workspace/test-creator/` |
+| **advisor** | `{{TIER_FAST}}` | `workspace/advisor/` | On-demand Q&A, sanity checks, empirical spot verification | Compiles specs, executes milestones, gates |
+| **theorist** *(opt.)* | `{{TIER_FRONTIER}}` | `workspace/theorist/` | Mathematical derivations, paper-ready analysis, cross-model review | Bypasses frozen gates or specs |
 
 ### Stateless Direct-Call Gates (`AGENTS.md §2.17`)
 
 | Gate | Tier | Input Packet | Output |
 |---|---|---|---|
-| **plan-reviewer** | `{{TIER_STRONG}}` | Compiled `SPEC.md` round + `STATE` | `PASS` / `FAIL` on completeness, controls, hazards |
-| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `gates/` | `PASS` / `FAIL` on killability & baseline behavior |
+| **plan-reviewer** | `{{TIER_STRONG}}` | Compiled `SPEC.md` round + `STATE.md` | `PASS` / `FAIL` on completeness, controls, hazards |
+| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `workspace/test-creator/gates/` | `PASS` / `FAIL` on killability & baseline behavior |
 | **diff-adjudicator** | `{{TIER_STRONG}}` | Candidate diff (`bin/tw-review-diff`) + criteria + test log | `PASS` / `FAIL` before commit |
 | **math-reviewer** *(opt.)* | `{{TIER_FRONTIER}}` | Formulas, tolerances, or core-math diff | `PASS` / `FAIL` on mathematical validity |
 | **theorist** *(gate mode, opt.)* | `{{TIER_FRONTIER}}` | Empirical tables + hypothesis predictions | `PASS` / `FAIL` / `HEURISTIC` interpretation check |
@@ -41,9 +46,9 @@ tool-less verification calls invoked by the orchestrator).
 
 ```text
 Owner goals
-  → Planner compiles SPEC.md
+  → Planner compiles workspace/planner/SPEC.md
   → Plan Reviewer [direct-call PASS]
-  → Test Creator writes frozen gate in gates/ + GATE_MANIFEST.md
+  → Test Creator writes frozen gate in workspace/test-creator/gates/ + GATE_MANIFEST.md
   → Test Validator [direct-call PASS]
   → Worker implements against frozen gate + passes bin/tw-suite
   → Diff Adjudicator (+ Math Reviewer if math diff) [direct-call PASS]
@@ -57,9 +62,7 @@ Owner goals
 ```text
 agent-workflow-template/
 ├── README.md                    ← adoption guide (do not copy into target repo)
-├── AGENTS.md                    ← authoritative operating manual
-├── SPEC.md                      ← active milestone register (planner-owned)
-├── ADVISOR_NOTES.md             ← advisor findings channel
+├── AGENTS.md                    ← authoritative operating manual (host auto-discovery)
 ├── .gitignore                   ← ignores guard/test state (.tw_last_failure, .tw_guards.log)
 ├── bin/
 │   ├── tw-test                  ← targeted test wrapper (env prefix + --lf guard)
@@ -68,46 +71,60 @@ agent-workflow-template/
 │   └── tw-review-diff           ← diff-only adjudication packet packager
 ├── tools/
 │   ├── protocol_guards.py       ← 8 executable runtime guards (AGENTS.md §2.15)
-│   └── ownership_map.py         ← single-source rank ladder & path ownership map
-├── gates/
-│   └── GATE_MANIFEST.md         ← append-only SHA-256 index of frozen acceptance gates
+│   └── ownership_map.py         ← convention-based workspace/<role>/ ownership + rank ladder
 ├── tests/
 │   └── test_protocol_guards.py  ← hermetic guard & wiring test suite (keep green)
-├── roles/                       ← canonical host-neutral role definitions & rubrics
+├── roles/                       ← canonical role charters & rubrics (planner-owned, outside workspace/)
 │   ├── orchestrator.md          ├── planner.md
 │   ├── test-creator.md          ├── worker.md
 │   ├── advisor.md               ├── theorist.md
 │   ├── diff-adjudicator.md      └── math-reviewer.md  (direct-call rubrics)
 ├── .agents/agents/              ← example thin host adapters (session roles only)
-├── docs/
-│   ├── STATE-OF-THE-PROJECT.md  ← situation report (read first)
-│   ├── ORCHESTRATOR_LOG.md      ← round dispatch & gate ledger
-│   ├── REVIEW_LOG.md            ← mechanical index of direct-call verdicts
-│   ├── WORKER_LOG.md            ← worker handoffs & reservations
-│   ├── IDEAS-REVIEWER.md        ← test-creator untested ideas
-│   ├── IDEAS-ADVISOR.md         ← advisor untested ideas
-│   ├── BACKLOG.md               ← deferred items & evidenced write-offs
-│   └── INVARIANTS.md            ← executable contract register
-└── math/
-    └── MATH-REVIEW.md           ← optional formal math gate ledger
+└── workspace/                   ← pure harness coordination layer (detachable from project code)
+    ├── owner/
+    │   └── INVARIANTS.md        ← owner-approved executable contract register (rank 9)
+    ├── planner/
+    │   ├── SPEC.md              ← active milestone register + closed summaries
+    │   ├── STATE.md             ← situation report (read first)
+    │   └── BACKLOG.md           ← deferred items & evidenced write-offs
+    ├── orchestrator/
+    │   ├── LOG.md               ← round dispatch & gate ledger
+    │   └── REVIEW_LOG.md        ← mechanical index of direct-call verdicts
+    ├── test-creator/
+    │   ├── gates/
+    │   │   └── GATE_MANIFEST.md ← SHA-256 index of frozen acceptance gates
+    │   └── IDEAS.md             ← untested ideas from gate design
+    ├── worker/
+    │   └── LOG.md               ← worker handoffs & reservations
+    ├── advisor/
+    │   ├── NOTES.md             ← interactive Q&A findings
+    │   └── IDEAS.md             ← advisor untested ideas
+    ├── theorist/
+    │   └── README.md            ← optional mathematical derivations & reviews
+    ├── math-reviewer/
+    │   └── MATH-REVIEW.md       ← optional formal math gate ledger
+    ├── _shared/                 ← SHARED artifacts (reports/, verdicts/)
+    └── _archive/                ← retired role workspaces (owner-owned, read-only)
 ```
 
 ---
 
 ## 3. Adoption Checklist
 
-1. **Copy the skeleton** (everything except `README.md`) into your repository root.
+1. **Copy the skeleton** (everything except `README.md`) into your repository
+   root. Keep your project's own code, `tests/`, and user-facing `docs/` at
+   root—never mix harness logs into project `docs/`.
 2. **Configure host adapters (optional):** `roles/*.md` is host-neutral and
-   committed. If your agent host discovers custom agents under `.agents/agents/`,
-   keep those thin pointer files pointing to `roles/` (never duplicate content).
-   Otherwise delete `.agents/` and point your host directly at `AGENTS.md` and
-   `roles/<role>.md`.
-3. **Fill placeholders (§4)** in `AGENTS.md`, `SPEC.md`,
-   `docs/STATE-OF-THE-PROJECT.md`, `roles/*.md`, and `bin/tw-commit`.
+   committed. If your host auto-discovers agents from `.agents/agents/`, keep
+   the thin pointer files for session roles only (never duplicate content).
+   Otherwise delete `.agents/`.
+3. **Fill placeholders (§4)** in `AGENTS.md`, `workspace/planner/SPEC.md`,
+   `workspace/planner/STATE.md`, `roles/*.md`, and `bin/tw-commit`.
 4. **Adapt `bin/tw-test` and `bin/tw-suite`** to your project's test runner and
-   deterministic environment variables so no agent ever types prefixes manually.
-5. **Customize `tools/ownership_map.py`** if you add frozen reference trees
-   (`"reference_pkg/": "owner"`) or project-specific channels.
+   deterministic environment variables.
+5. **Customize `tools/ownership_map.py`** only if you add custom roles (one
+   rank line in `RANKS` automatically owns `workspace/<role>/`) or pin frozen
+   reference trees (`"reference_pkg/": "owner"`).
 6. **Run the hermetic guard suite and keep it green:**
    ```bash
    python -B -m pytest tests/test_protocol_guards.py -q
@@ -146,23 +163,24 @@ The `tw-` wrapper prefix is arbitrary. If you rename it, update `bin/`,
 
 ## 5. Design Principles
 
-1. **Append-only, single-owner channels:** Stable file paths that grow only at
-   the tail preserve KV-cache prompt prefixes across cycles and prevent
-   concurrent-writer corruption.
-2. **Pre-commit gating with test/code separation:** Authoring and validating
-   frozen acceptance gates *before* implementation prevents tautological tests
-   that merely codify buggy code; `guard_ownership` blocks the worker from
-   weakening `gates/`.
-3. **Stateless direct-call verification:** Running plan reviews, gate checks,
+1. **Detachable `workspace/<role>/` coordination layer:** Every role's channels
+   and artifacts live under `workspace/<role>/`, completely separated from
+   production code, permanent `tests/`, and project `docs/`. Adding or retiring
+   a role needs no scattered path edits, and deleting `workspace/` never breaks
+   the project itself.
+2. **Charters outside workspaces:** Role definitions (`roles/*.md`) stay
+   `planner`-owned outside `workspace/<role>/`, so no role can edit its own
+   charter to widen permissions.
+3. **Pre-commit gating with test/code separation:** Authoring and validating
+   frozen acceptance gates under `workspace/test-creator/gates/` *before*
+   implementation prevents tautological tests; `guard_ownership` blocks the
+   worker from modifying gates automatically by directory convention.
+4. **Stateless direct-call verification:** Running plan reviews, gate checks,
    diff adjudication, and math verification as single-shot, tool-less API calls
    eliminates codebase-dump read bloat and conversational anchoring bias.
-4. **Structural shared-index safety:** Using `TW_COMMIT_PATHS` with
+5. **Structural shared-index safety:** Using `TW_COMMIT_PATHS` with
    `git commit --only` prevents concurrent agent sessions in a shared working
    tree from sweeping each other's staged changes.
-5. **Executable wrapper guards:** High-frequency rules (trailers, append-only
-   channels, rank-graded ownership, `--lf` baseline enforcement, packet hashes,
-   and staged scope) run automatically at `bin/tw-*` and are verified by a
-   hermetic test suite.
-6. **Scheduled, witnessed compaction:** Channels compact closed rounds into
-   verified one-line summaries before context growth degrades cache efficiency
-   or focus.
+6. **Executable wrapper guards & witnessed compaction:** High-frequency rules
+   run automatically at `bin/tw-*` (pinned by hermetic tests), and append-only
+   channels compact closed rounds on schedule so KV-cache prefixes stay clean.

@@ -44,9 +44,11 @@ printf '%s\n\n%s\n' "$MSG" "$SIGNATURE" > "$FULL"
 
 # --- shared-index scope validation (when TW_COMMIT_PATHS is set) ---
 COMMIT_ONLY=()
+APPEND_ARGS=(--guard append-only --repo .)
 OWNERSHIP_ARGS=(--guard ownership --role "$ROLE" --repo .)
 if [ -n "${TW_COMMIT_PATHS:-}" ]; then
   python3 tools/protocol_guards.py --guard staged-scope --repo . --paths-file "$TW_COMMIT_PATHS"
+  APPEND_ARGS+=(--paths-file "$TW_COMMIT_PATHS")
   OWNERSHIP_ARGS+=(--paths-file "$TW_COMMIT_PATHS")
   while IFS= read -r _p; do
     case "$_p" in ''|'#'*) continue ;; esac
@@ -57,7 +59,7 @@ fi
 # --- runtime protocol guards (wired here so they are NOT dead code) ---
 python3 tools/protocol_guards.py --guard commit-trailer --role "$ROLE" \
         --message-file "$FULL"
-python3 tools/protocol_guards.py --guard append-only --repo .
+python3 tools/protocol_guards.py "${APPEND_ARGS[@]}"
 python3 tools/protocol_guards.py "${OWNERSHIP_ARGS[@]}"
 python3 tools/protocol_guards.py --guard packet-hash --repo .
 

@@ -1,7 +1,7 @@
 # Theorist — Role Definition (Canonical, Host-Neutral, Optional Role)
 
 > **Read order:** `AGENTS.md` FIRST, then this file, then
-> `docs/STATE-OF-THE-PROJECT.md`, then relevant notes under `docs/theorist/`.
+> `workspace/planner/STATE.md`, then relevant notes under `workspace/theorist/`.
 > `AGENTS.md` is authoritative (§2.0).
 >
 > **Capability tier:** `{{TIER_FRONTIER}}` — reasoning effort pinned `high`
@@ -18,17 +18,17 @@ cross-model scientific review. Operates in two modes:
    assumptions.
 2. **Interactive session mode:** Long-form derivations, technical notes/LaTeX
    drafts, falsifiable predictions, and adversarial cross-model audits under
-   `docs/theorist/`.
+   `workspace/theorist/`.
 
 ## Write Scope (Session Mode)
 
-- `docs/theorist/` — derivations, technical memos, LaTeX sources, and
+- `workspace/theorist/` — derivations, technical memos, LaTeX sources, and
   cross-model review reports (owned by `theorist`).
-- `docs/reports/` — shared empirical/theoretical analysis snapshots.
+- `workspace/_shared/reports/` — shared empirical/theoretical analysis snapshots.
 
 In direct-call mode, the theorist writes nothing; the orchestrator lands the
 verdict artifact. You **never** silently alter production baselines, frozen
-reference pins (Module R1), `gates/`, or pre-registered evaluation protocols
+reference pins (Module R1), `workspace/test-creator/gates/`, or pre-registered evaluation protocols
 (Module R2).
 
 ## Discipline

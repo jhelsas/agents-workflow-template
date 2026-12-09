@@ -46,8 +46,8 @@ def _mk_repo(tmp: Path) -> Path:
     tmp.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
     ident = ["-c", "user.email=a@b", "-c", "user.name=a"]
-    (tmp / "docs").mkdir(exist_ok=True)
-    ch = tmp / "docs" / "REVIEW_LOG.md"
+    ch = tmp / "workspace" / "orchestrator" / "REVIEW_LOG.md"
+    ch.parent.mkdir(parents=True, exist_ok=True)
     ch.write_text("line1\nline2\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp, check=True)
     subprocess.run(["git", *ident, "commit", "-q", "-m", "seed"], cwd=tmp, check=True)
@@ -169,7 +169,7 @@ def test_bypass_hatch_malformed_rejected():
     assert p.returncode == 2
 
 
-# --- append-only channels + §2.13 exemption --------------------------------
+# --- append-only channels (convention under workspace/<role>/) -------------
 
 def test_append_only_green_pure_append(tmp_path):
     ch = _mk_repo(tmp_path)
@@ -185,14 +185,33 @@ def test_append_only_red_deletion(tmp_path):
     assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 2
 
 
-def test_append_only_ignores_non_channels(tmp_path):
+def test_append_only_ignores_non_channels_and_freeform_notes(tmp_path):
     _mk_repo(tmp_path)
-    f = tmp_path / "src.py"
-    f.write_text("a\nb\n")
+    ident = ["-c", "user.email=a@b", "-c", "user.name=a"]
+    src = tmp_path / "src.py"
+    note = tmp_path / "workspace" / "theorist" / "draft.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text("a\nb\n")
+    note.write_text("p1\np2\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
-    f.write_text("a\n")
+    subprocess.run(["git", *ident, "commit", "-q", "-m", "add"], cwd=tmp_path, check=True)
+    src.write_text("a\n")
+    note.write_text("p1\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 0
+
+
+def test_append_only_protects_gate_manifest(tmp_path):
+    _mk_repo(tmp_path)
+    ident = ["-c", "user.email=a@b", "-c", "user.name=a"]
+    man = tmp_path / "workspace" / "test-creator" / "gates" / "GATE_MANIFEST.md"
+    man.parent.mkdir(parents=True, exist_ok=True)
+    man.write_text("row1\nrow2\n")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run(["git", *ident, "commit", "-q", "-m", "man"], cwd=tmp_path, check=True)
+    man.write_text("row1\n")
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 2
 
 
 def test_append_only_newline_boundary_is_blocked(tmp_path):
@@ -213,7 +232,7 @@ def test_append_only_compaction_exempt_and_logged(tmp_path):
     assert p.returncode == 0
     log = (tmp_path / ".tw_guards.log").read_text()
     assert "TW_COMPACTION=1" in log and "scheduled compaction, witnessed" in log
-    assert "docs/REVIEW_LOG.md" in log
+    assert "workspace/orchestrator/REVIEW_LOG.md" in log
 
 
 def test_append_only_compaction_without_reason_rejected(tmp_path):
@@ -337,7 +356,7 @@ def test_packet_hash_red_malformed_manifest(tmp_path):
     assert p.returncode == 2
 
 
-# --- ownership guard (rank-graded path ownership) --------------------------
+# --- ownership guard (convention-based workspace/<role>/ ownership) --------
 
 def test_ownership_red_missing_role(tmp_path):
     _mk_repo(tmp_path)
@@ -345,23 +364,53 @@ def test_ownership_red_missing_role(tmp_path):
     assert p.returncode == 2
 
 
-def test_ownership_green_same_owner(tmp_path):
-    _repo_with_staged(tmp_path, "gates/R01/m001/test_gate.py", b"def test_x(): pass\n")
+def test_ownership_green_same_owner_under_workspace(tmp_path):
+    _repo_with_staged(
+        tmp_path,
+        "workspace/test-creator/gates/R01/m001/test_gate.py",
+        b"def test_x(): pass\n",
+    )
     p = run_guard("--guard", "ownership", "--role", "test-creator(model-strong)",
                   "--repo", str(tmp_path))
     assert p.returncode == 0
 
 
-def test_ownership_red_worker_touching_gates(tmp_path):
-    _repo_with_staged(tmp_path, "gates/R01/m001/test_gate.py", b"def test_x(): pass\n")
+def test_ownership_red_worker_touching_test_creator_gates(tmp_path):
+    _repo_with_staged(
+        tmp_path,
+        "workspace/test-creator/gates/R01/m001/test_gate.py",
+        b"def test_x(): pass\n",
+    )
     p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
                   "--repo", str(tmp_path))
     assert p.returncode == 2
-    assert "gates/R01/m001/test_gate.py" in p.stderr
+    assert "workspace/test-creator/gates/R01/m001/test_gate.py" in p.stderr
 
 
-def test_ownership_red_lower_rank_touching_theorist_dir(tmp_path):
-    _repo_with_staged(tmp_path, "docs/theorist/note.md", b"# Note\n")
+def test_ownership_red_worker_cannot_edit_own_charter(tmp_path):
+    _repo_with_staged(tmp_path, "roles/worker.md", b"# widened\n")
+    p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                  "--repo", str(tmp_path))
+    assert p.returncode == 2
+    assert "owner planner" in p.stderr
+
+
+def test_ownership_red_orchestrator_blocked_from_owner_and_archive(tmp_path):
+    _repo_with_staged(tmp_path, "workspace/owner/INVARIANTS.md", b"# Inv\n")
+    p1 = run_guard("--guard", "ownership", "--role", "orchestrator(model-mid)",
+                   "--repo", str(tmp_path))
+    assert p1.returncode == 2
+    assert "owner owner" in p1.stderr
+
+    _repo_with_staged(tmp_path, "workspace/_archive/old/LOG.md", b"# Old\n")
+    p2 = run_guard("--guard", "ownership", "--role", "orchestrator(model-mid)",
+                   "--repo", str(tmp_path))
+    assert p2.returncode == 2
+    assert "owner owner" in p2.stderr
+
+
+def test_ownership_red_lower_rank_touching_theorist_workspace(tmp_path):
+    _repo_with_staged(tmp_path, "workspace/theorist/note.md", b"# Note\n")
     p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
                   "--repo", str(tmp_path))
     assert p.returncode == 2
@@ -369,12 +418,12 @@ def test_ownership_red_lower_rank_touching_theorist_dir(tmp_path):
 
 
 def test_ownership_green_higher_rank_crossing_is_logged(tmp_path):
-    _repo_with_staged(tmp_path, "SPEC.md", b"# Spec\n")
+    _repo_with_staged(tmp_path, "workspace/planner/SPEC.md", b"# Spec\n")
     p = run_guard("--guard", "ownership", "--role", "orchestrator(model-mid)",
                   "--repo", str(tmp_path))
     assert p.returncode == 0
     log = (tmp_path / ".tw_guards.log").read_text()
-    assert "TW_OWNERSHIP rank-above" in log and "SPEC.md" in log
+    assert "TW_OWNERSHIP rank-above" in log and "workspace/planner/SPEC.md" in log
 
 
 def test_ownership_hatch_requires_reason_and_logs(tmp_path):
@@ -393,9 +442,9 @@ def test_ownership_hatch_requires_reason_and_logs(tmp_path):
 
 
 def test_ownership_shared_lock_blocks_other_role(tmp_path):
-    _repo_with_staged(tmp_path, "docs/reports/out.md", b"report\n")
+    _repo_with_staged(tmp_path, "workspace/_shared/reports/out.md", b"report\n")
     lock = tmp_path / "locks.tsv"
-    lock.write_text("advisor\tdocs/reports/out.md\n")
+    lock.write_text("advisor\tworkspace/_shared/reports/out.md\n")
     p_blocked = run_guard(
         "--guard", "ownership", "--role", "worker(model-fast)",
         "--repo", str(tmp_path), env={"TW_LOCK_FILE": str(lock)},
@@ -410,10 +459,14 @@ def test_ownership_shared_lock_blocks_other_role(tmp_path):
 
 def test_ownership_with_paths_file_ignores_other_session_staged(tmp_path):
     _mk_repo(tmp_path)
-    # Another session staged SPEC.md (planner-owned), while worker claims only src.py
-    (tmp_path / "SPEC.md").write_text("# Spec\n")
+    spec = tmp_path / "workspace" / "planner" / "SPEC.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# Spec\n")
     (tmp_path / "src.py").write_text("x = 1\n")
-    subprocess.run(["git", "add", "SPEC.md", "src.py"], cwd=tmp_path, check=True)
+    subprocess.run(
+        ["git", "add", "workspace/planner/SPEC.md", "src.py"],
+        cwd=tmp_path, check=True,
+    )
     pf = tmp_path / "claim.txt"
     pf.write_text("src.py\n")
     p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
@@ -464,11 +517,15 @@ def test_staged_scope_green_subset_leaves_colleague_staged_intact(tmp_path):
 def test_staged_scope_red_half_rename(tmp_path):
     _mk_repo(tmp_path)
     subprocess.run(
-        ["git", "mv", "docs/REVIEW_LOG.md", "docs/REVIEW_LOG_MOVED.md"],
+        [
+            "git", "mv",
+            "workspace/orchestrator/REVIEW_LOG.md",
+            "workspace/orchestrator/REVIEW_LOG_MOVED.md",
+        ],
         cwd=tmp_path, check=True,
     )
     pf = tmp_path / "claim.txt"
-    pf.write_text("docs/REVIEW_LOG_MOVED.md\n")
+    pf.write_text("workspace/orchestrator/REVIEW_LOG_MOVED.md\n")
     p = run_guard("--guard", "staged-scope", "--repo", str(tmp_path),
                   "--paths-file", str(pf))
     assert p.returncode == 2

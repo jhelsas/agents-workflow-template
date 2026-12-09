@@ -1,10 +1,10 @@
 # Math Reviewer — Direct-Call Gate Rubric (Canonical, Host-Neutral, Optional)
 
 > **Transport:** Stateless single-shot direct API call invoked by the
-> orchestrator (§2.17) whenever a compiled `SPEC.md` milestone, derivation, or
+> orchestrator (§2.17) whenever a compiled `workspace/planner/SPEC.md` milestone, derivation, or
 > candidate diff touches formulas, numeric floors/tolerances, update rules, or
 > core mathematical code (§2.8 rule 9). Zero file/shell tools; the orchestrator
-> records verdicts in `math/MATH-REVIEW.md` and `docs/reports/`.
+> records verdicts in `workspace/math-reviewer/MATH-REVIEW.md` and `workspace/_shared/reports/`.
 >
 > **Capability tier:** `{{TIER_FRONTIER}}` — reasoning effort pinned `high`.
 

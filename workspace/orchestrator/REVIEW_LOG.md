@@ -3,7 +3,7 @@
 > **Append-only contract.** Owned by `orchestrator` (`tools/ownership_map.py`).
 > Records one dated index entry per direct-call gate verdict (`plan-reviewer`,
 > `test-validator`, `diff-adjudicator`, `math-reviewer`, `theorist` gate mode).
-> Full verdict bodies live in immutable dated files under `docs/reports/`.
+> Full verdict bodies live in immutable dated files under `workspace/_shared/reports/`.
 > Earlier entries are never edited or deleted; corrections append at the tail.
 
 ---
@@ -14,7 +14,7 @@
 ## YYYY-MM-DD — Gate: {{seat}} / {{round-milestone}} — {{PASS | FAIL}}
 
 - **Target:** {{candidate patch digest / SPEC round / gate SHA-256}}
-- **Artifact:** `docs/reports/YYYY-MM-DD-{{slug}}.md`
+- **Artifact:** `workspace/_shared/reports/YYYY-MM-DD-{{slug}}.md`
 - **Blocking findings:** {{count and one-line summary, or none}}
 - **Disposition:** {{proceed to next stage | returned to author}}
 

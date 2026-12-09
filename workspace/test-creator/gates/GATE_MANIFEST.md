@@ -1,4 +1,4 @@
-# Gate Manifest (`gates/GATE_MANIFEST.md`)
+# Gate Manifest (`workspace/test-creator/gates/GATE_MANIFEST.md`)
 
 Single index of frozen acceptance gates authored by the **test creator**
 (`roles/test-creator.md`) and validated by the **test validator** direct-call
@@ -6,12 +6,12 @@ gate before any worker sees the milestone (`AGENTS.md §2.16`).
 
 ## Ownership & Immutability
 
-- `gates/` is owned wholesale by `test-creator` (`tools/ownership_map.py`).
-- Any `worker` commit touching `gates/` is refused by `guard_ownership` (exit 2).
+- `workspace/test-creator/gates/` is owned wholesale by `test-creator` (`tools/ownership_map.py`).
+- Any `worker` commit touching `workspace/test-creator/gates/` is refused by `guard_ownership` (exit 2).
 - Once a gate passes the **test validator** (`PASS`), its SHA-256 blob hash is
   pinned in the table below. The worker executes the frozen gate as its
   baseline `RED` check and iterates until it turns `GREEN` without modifying
-  any file under `gates/`.
+  any file under `workspace/test-creator/gates/`.
 
 ## Directory Layout
 
@@ -37,4 +37,4 @@ gates/
 
 | Round / Milestone | Path | Kind | Killable / Mutation Check | SHA-256 (staged blob) | Validator Verdict |
 |---|---|---|---|---|---|
-| *(example)* `R01 / m001` | `gates/R01/m001/test_gate.py` | `RED-first` | mutant fails 1/1 | `<64-hex-sha256>` | `PASS` |
+| *(example)* `R01 / m001` | `workspace/test-creator/gates/R01/m001/test_gate.py` | `RED-first` | mutant fails 1/1 | `<64-hex-sha256>` | `PASS` |

@@ -3,9 +3,9 @@
 **Project:** {{PROJECT}} — {{ONE_LINER}}
 **Last updated:** {{DATE}}
 
-Read [docs/STATE-OF-THE-PROJECT.md](docs/STATE-OF-THE-PROJECT.md) first for
-project goals, current baseline, active rounds, and open items. This file is
-the *operating manual*; that file is the *situation report*.
+Read [workspace/planner/STATE.md](workspace/planner/STATE.md) first for project
+goals, current baseline, active rounds, and open items. This file is the
+*operating manual*; that file is the *situation report*.
 
 ---
 
@@ -14,15 +14,16 @@ the *operating manual*; that file is the *situation report*.
 The following execution loop governs milestone-driven implementation work.
 
 > You are an autonomous engineer executing a test-driven development loop.
-> Your only goal is to complete the active milestone in `SPEC.md`.
+> Your only goal is to complete the active milestone in
+> `workspace/planner/SPEC.md`.
 >
 > **CRITICAL RULES OF EXECUTION:**
 > 1. **No Unscoped Context:** Unscoped repository-wide reading during task
 >    execution is forbidden — but **bounded invariant sweeps are required** at
 >    milestone boundaries (§2.8 rule 9) over the milestone's module set.
 > 2. **JIT File Reading:** Read only files explicitly assigned to the active
->    milestone in `SPEC.md`, the milestone's frozen gate under `gates/`, or
->    files named in a stack trace.
+>    milestone in `workspace/planner/SPEC.md`, the milestone's frozen gate
+>    under `workspace/test-creator/gates/`, or files named in a stack trace.
 > 3. **Targeted Testing Only:** Run only the exact test command specified in
 >    the active milestone (via `bin/tw-test`). Never run a global test command
 >    inside the inner TDD loop.
@@ -35,61 +36,79 @@ The following execution loop governs milestone-driven implementation work.
 >    pass, stop. Do not refactor passing code or expand scope.
 >
 > **Workflow:**
-> 1. Read `SPEC.md` and the frozen gate in `gates/GATE_MANIFEST.md`.
+> 1. Read `workspace/planner/SPEC.md` and the frozen gate in
+>    `workspace/test-creator/gates/GATE_MANIFEST.md`.
 > 2. Run the targeted test / gate command to establish the baseline state
 >    (`RED-first` or `GREEN-baseline`).
 > 3. Parse the traceback.
 > 4. Read *only* the files and lines implicated by the traceback or spec.
 > 5. Implement the minimal fix and rerun `bin/tw-test --lf --tb=short`.
 > 6. Repeat until green, run `bin/tw-suite` before committing (§2.3), and
->    record the handoff in `docs/WORKER_LOG.md`.
+>    record the handoff in `workspace/worker/LOG.md`.
 
 ---
 
 ## Part 2 — Protocol Architecture and Adaptations
 
-### 2.0 Canonical role files and host adapters
+### 2.0 Canonical role files, host adapters, and `workspace/` isolation
 
-This workflow separates **interactive/stateful session roles** from **stateless
+**Harness-detachability invariant:** Everything under `workspace/` is strictly
+a multi-agent coordination layer. Deleting `workspace/` must leave all
+production code, permanent `tests/`, and user-facing project documentation
+intact and passing; only harness coordination state is removed.
+
+- **Project tree (root):** Source code, permanent `tests/`, project `README.md`
+  and user-facing docs, plus optional owner-frozen reference baselines.
+- **Protocol & charters (root, `planner`-owned):** `AGENTS.md` (at root for
+  automatic host discovery), `roles/*.md` (kept *outside* `workspace/<role>/`
+  so no role can edit its own charter to widen permissions), `bin/tw-*`, and
+  `tools/{protocol_guards,ownership_map}.py`.
+- **Role workspaces (`workspace/<role>/`):** Every role's channels, logs,
+  gates, and working artifacts live exclusively under `workspace/<role>/` and
+  are **owned automatically by `<role>`** via directory convention
+  (`tools/ownership_map.py`). Adding or retiring a role requires zero scattered
+  path updates.
+
+This workflow separates **6 stateful session roles** from **5 stateless
 direct-call gates** (§2.17):
 
-| Canonical File | Seat | Mode | Purpose |
+| Canonical File | Seat | Mode | Workspace |
 |---|---|---|---|
-| `roles/orchestrator.md` | `orchestrator` | Session | Runs the round loop, invokes direct-call gates, lands mechanical status/log updates |
-| `roles/planner.md` | `planner` | Session | Offline compiler: compiles `SPEC.md` rounds, owns `STATE` and `BACKLOG`, then terminates |
-| `roles/test-creator.md` | `test-creator` | Session | Authors frozen acceptance gates under `gates/` before worker execution |
-| `roles/worker.md` | `worker` | Session | Executes the Part 1 TDD loop against frozen gates |
-| `roles/advisor.md` | `advisor` | Session | On-demand interactive Q&A, sanity checks, and empirical spot verification |
-| `roles/theorist.md` | `theorist` | Session / Direct-call | Mathematical derivation, theoretical synthesis, and cross-model claim review |
-| `roles/diff-adjudicator.md` | `diff-adjudicator` | Direct-call rubric | Stateless `PASS`/`FAIL` adjudication of a candidate patch against criteria |
-| `roles/math-reviewer.md` | `math-reviewer` | Direct-call rubric | Stateless formal verification of derivations, formulas, tolerances, and core-math diffs |
+| `roles/orchestrator.md` | `orchestrator` | Session | `workspace/orchestrator/` |
+| `roles/planner.md` | `planner` | Session | `workspace/planner/` |
+| `roles/test-creator.md` | `test-creator` | Session | `workspace/test-creator/` |
+| `roles/worker.md` | `worker` | Session | `workspace/worker/` |
+| `roles/advisor.md` | `advisor` | Session | `workspace/advisor/` |
+| `roles/theorist.md` | `theorist` | Session / Direct-call | `workspace/theorist/` |
+| `roles/diff-adjudicator.md` | `diff-adjudicator` | Direct-call rubric | *(stateless; verdicts in `workspace/_shared/verdicts/`)* |
+| `roles/math-reviewer.md` | `math-reviewer` | Direct-call rubric | `workspace/math-reviewer/` *(orchestrator lands verdicts)* |
 
 Two additional direct-call gates — **`plan-reviewer`** and **`test-validator`**
 — have no separate session file because they are single-shot, tool-less API
-calls fully specified by §2.16–§2.17.
+calls fully specified by §2.16–§2.17. Reserved workspaces:
 
-**Read order:** When running as a session role, read `AGENTS.md` FIRST, then
-your canonical `roles/<role>.md`, then `docs/STATE-OF-THE-PROJECT.md`, then
-your active input channel.
+- `workspace/owner/` — owner-only artifacts (`INVARIANTS.md`, pre-registration
+  locks; rank 9 automatically).
+- `workspace/_shared/` — shared artifacts (`reports/`, `verdicts/`; writable by
+  any role unless locked via `TW_LOCK_FILE`).
+- `workspace/_archive/` — retired role workspaces (`owner`-owned, read-only).
 
-**Host adapters:** If your agent host discovers role prompts from a private
-directory (e.g., `.agents/agents/<role>.md`), place only a **thin pointer**
-there pointing to `roles/<role>.md` for session roles only (never for
-direct-call gates). Three invariants hold unconditionally:
+**Read order:** Session roles read `AGENTS.md` FIRST, then `roles/<role>.md`,
+then `workspace/planner/STATE.md`, then their active input channel.
 
-- `AGENTS.md` is the authoritative protocol; role files are cacheable
-  convenience summaries.
-- No role file or host adapter ever widens a role's write scope or rank.
-- Never duplicate canonical role text into a host adapter (Hazard 1).
+**Host adapters:** If your host discovers agent prompts from a private
+directory (e.g., `.agents/agents/<role>.md`), place only a **thin pointer** to
+`roles/<role>.md` for session roles only (never duplicate canonical rules —
+Hazard 1; never create session adapters for direct-call-only gates).
 
 ### 2.1 `SPEC.md` and compaction
 
-`SPEC.md` holds the active milestone list. Read it before any milestone-driven
-work. If the task is exploratory rather than milestone-shaped, use the research
-workflow in §2.7 instead of Part 1.
+`workspace/planner/SPEC.md` holds the active milestone list. Read it before any
+milestone-driven work. If the task is exploratory rather than milestone-shaped,
+use the research workflow in §2.7 instead of Part 1.
 
-Closed rounds in `SPEC.md` are compacted on a schedule (§2.13) into one-line
-summary rows carrying commit hashes; the active round remains verbatim.
+Closed rounds compact on schedule (§2.13) into one-line summary rows citing
+verified commits; the active round remains verbatim.
 
 ### 2.2 Environment wrappers
 
@@ -106,11 +125,11 @@ in `bin/` (adapted once at project adoption):
 Rule 3 forbids global test runs inside the inner TDD loop, but **before
 committing any change that touches code, tests, tooling, or build config**, run
 `bin/tw-suite` once and confirm zero regressions against the baseline in
-`docs/STATE-OF-THE-PROJECT.md` §7.
+`workspace/planner/STATE.md` §7.
 
-**Code-touch scope:** Pure documentation commits (channels, specs, reports) do
-not require re-running `bin/tw-suite`, except at release/round boundaries or
-when a documentation edit asserts test behavior.
+**Code-touch scope:** Pure documentation or `workspace/` channel commits do not
+require re-running `bin/tw-suite`, except at release/round boundaries or when a
+documentation edit asserts test behavior.
 
 ### 2.4 Generic hazard register
 
@@ -180,13 +199,13 @@ TW_COMMIT_PATHS=/tmp/my_paths.txt bin/tw-commit "<message>" "<role>(<model>)"
 
 ### 2.6 Required `SPEC.md` format and decomposition norm
 
-Every milestone in `SPEC.md` must specify:
+Every milestone in `workspace/planner/SPEC.md` must specify:
 
 ```markdown
 ## Milestone N — <Title>
 
 **Files:** `<repo-relative paths>`
-**Gate:** `gates/R<NN>/m<NNN>/test_gate.py` (`RED-first` | `GREEN-baseline`)
+**Gate:** `workspace/test-creator/gates/R<NN>/m<NNN>/test_gate.py` (`RED-first` | `GREEN-baseline`)
 **Test:** `bin/tw-test <target>`
 **Done when:** <observable, testable completion condition>
 **Status:** pending
@@ -223,36 +242,42 @@ Rules for all agents:
 
 1. **Use the wrappers (`bin/tw-*`).** Never bypass the environment prefix or
    runtime guards.
-2. **Single-owner, append-only inter-agent channels.** Every stable channel has
-   exactly one owner (`tools/ownership_map.py`) and grows by append so prompt
-   prefixes remain cacheable:
+2. **Single-owner, append-only channels under `workspace/<role>/`.** Every
+   channel lives in its owning role's workspace and grows by append so prompt
+   prefixes remain cacheable (`tools/ownership_map.py` enforces ownership and
+   append-only protection automatically by convention):
 
-   | Channel | Owner | Purpose |
+   | Workspace Path | Owner | Purpose |
    |---|---|---|
-   | `SPEC.md` | `planner` | Active milestones and closed-round summaries |
-   | `docs/STATE-OF-THE-PROJECT.md` | `planner` | Situation report and current baseline |
-   | `docs/BACKLOG.md` | `planner` | Deferred items and evidenced write-offs |
-   | `docs/ORCHESTRATOR_LOG.md` | `orchestrator` | Round execution ledger and gate dispatch record |
-   | `docs/REVIEW_LOG.md` | `orchestrator` | Mechanical index of direct-call adjudication verdicts |
-   | `docs/WORKER_LOG.md` | `worker` | Milestone handoffs, test logs, and reservations |
-   | `ADVISOR_NOTES.md` | `advisor` | Interactive Q&A findings and empirical spot checks |
-   | `docs/IDEAS-REVIEWER.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design |
-   | `docs/IDEAS-ADVISOR.md` | `advisor` | Untested ideas and falsifiers from Q&A |
-   | `docs/INVARIANTS.md` | owner-approved | Contract register with executable witnesses |
-   | `math/MATH-REVIEW.md` | `math-reviewer` | Formal math gate verdicts (optional) |
+   | `workspace/owner/INVARIANTS.md` | `owner` | Contract register with executable witnesses (rank 9) |
+   | `workspace/planner/SPEC.md` | `planner` | Active milestones and closed-round summaries |
+   | `workspace/planner/STATE.md` | `planner` | Situation report and current baseline |
+   | `workspace/planner/BACKLOG.md` | `planner` | Deferred items and evidenced write-offs |
+   | `workspace/orchestrator/LOG.md` | `orchestrator` | Round execution ledger and gate dispatch record |
+   | `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` | Mechanical index of direct-call adjudication verdicts |
+   | `workspace/test-creator/gates/` | `test-creator` | Frozen acceptance gates + `GATE_MANIFEST.md` |
+   | `workspace/test-creator/IDEAS.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design |
+   | `workspace/worker/LOG.md` | `worker` | Milestone handoffs, test logs, and reservations |
+   | `workspace/advisor/NOTES.md` | `advisor` | Interactive Q&A findings and empirical spot checks |
+   | `workspace/advisor/IDEAS.md` | `advisor` | Untested ideas and falsifiers from Q&A |
+   | `workspace/theorist/` | `theorist` | Derivations, LaTeX drafts, cross-model reviews (optional) |
+   | `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` | Formal math gate verdicts (optional) |
+   | `workspace/_shared/` | `SHARED` | Immutable dated reports (`reports/`) & verbatim verdicts (`verdicts/`) |
 
 3. **Test creator (`roles/test-creator.md`):** Authors standalone acceptance
-   gates under `gates/` from the approved `SPEC.md` BEFORE the worker starts.
-   Never edits production code.
+   gates under `workspace/test-creator/gates/` from the approved `SPEC.md`
+   BEFORE the worker starts. Never edits production code.
 4. **Planner (`roles/planner.md`):** Offline compiler. Ingests concise
-   summaries, compiles `SPEC.md` (which must pass `plan-reviewer`), updates
-   `STATE`/`BACKLOG`, and terminates. Never executes milestones or chats.
+   summaries, compiles `workspace/planner/SPEC.md` (which must pass
+   `plan-reviewer`), updates `STATE.md`/`BACKLOG.md`, and terminates.
 5. **Worker (`roles/worker.md`):** Executes the Part 1 TDD loop against frozen
-   gates. Cannot modify `gates/` (`guard_ownership` refuses).
+   gates. Cannot modify `workspace/test-creator/gates/` (`guard_ownership`
+   refuses).
 6. **Advisor (`roles/advisor.md`):** On-demand Q&A and empirical verification.
    Never compiles specs, executes milestones, or issues formal gate verdicts.
 7. **Prefix stability:** Keep static context (`AGENTS.md` → `roles/<role>.md` →
-   `STATE` → `SPEC`) ahead of volatile content for KV-cache reuse.
+   `workspace/planner/STATE.md` → `workspace/planner/SPEC.md`) ahead of
+   volatile content for KV-cache reuse.
 8. **Explicit reasoning-effort pinning:** Pin reasoning effort per role in your
    host configuration (`low`/`medium` for routine execution and coordination,
    `high` for planning, gate authorship, adjudication, and mathematical review)
@@ -273,8 +298,9 @@ When a deep codebase audit is requested:
 ### 2.10 Commit ownership, rank precedence, and handoff discipline
 
 1. **One deliverable, one commit, one owner.** Each role commits its own work.
-   `tools/ownership_map.py` is the single source of truth for `OWNED`,
-   `SHARED`, and `UNMAPPED` paths.
+   `tools/ownership_map.py` resolves ownership by convention (`workspace/<role>/**`
+   → `<role>`, `workspace/_archive/**` → `owner`, `workspace/_shared/**` →
+   `SHARED`, `roles/` & `AGENTS.md` & tooling → `planner`).
 1a. **Rank-graded ownership (`guard_ownership`):** A role may commit another
    role's `OWNED` path only from a **strictly higher rank** (logged to
    `.tw_guards.log`; the lower-ranked owner notes disagreements on its own
@@ -331,8 +357,8 @@ boundary, pinned by the hermetic suite `tests/test_protocol_guards.py`:
 |---|---|---|
 | `ping` | CLI / tests | Module import and CLI wiring smoke test |
 | `commit-trailer` | `bin/tw-commit` | Matching single `Role:` body line, `Co-authored-by:` trailer, and `--role` arg |
-| `append-only` | `bin/tw-commit` | Zero deletions in staged append-only channels (unless `TW_COMPACTION=1` + reason) |
-| `ownership` | `bin/tw-commit` | Rank-graded path ownership (`tools/ownership_map.py`) and optional `TW_LOCK_FILE` |
+| `append-only` | `bin/tw-commit` | Zero deletions in staged `workspace/` append-only channels (unless `TW_COMPACTION=1` + reason) |
+| `ownership` | `bin/tw-commit` | Convention-based rank-graded ownership (`tools/ownership_map.py`) and optional `TW_LOCK_FILE` |
 | `staged-scope` | `bin/tw-commit` | Validated `TW_COMMIT_PATHS` claim for shared-index `--only` commits (no phantoms or half-renames) |
 | `packet-hash` | `bin/tw-commit` | Staged blob SHA-256 verification against `TW_PACKET_MANIFEST` (inert if unset) |
 | `review-diff` | `bin/tw-review-diff` | Packaging-time diff + criteria boundary for adjudication packets |
@@ -350,20 +376,20 @@ Every implementation milestone follows a strict pre-commit gating pipeline so
 unreviewed or weak-test code never lands on the branch:
 
 ```text
-Planner compiles SPEC.md
+Planner compiles workspace/planner/SPEC.md
   → [Direct-call] Plan Reviewer (PASS required; checks spec completeness,
       hazards, controls, and non-circular criteria)
-  → Test Creator writes standalone gate under gates/R<NN>/m<NNN>/
-      and records SHA-256 in gates/GATE_MANIFEST.md
+  → Test Creator writes standalone gate under workspace/test-creator/gates/R<NN>/m<NNN>/
+      and records SHA-256 in workspace/test-creator/gates/GATE_MANIFEST.md
   → [Direct-call] Test Validator (PASS required; checks gate matches spec,
       is killable/non-tautological, and shows expected RED-first or
       GREEN-baseline behavior)
-  → Worker implements fix in worktree against frozen gate (cannot edit gates/)
+  → Worker implements fix against frozen gate (cannot edit workspace/test-creator/)
       and passes targeted gate + bin/tw-suite
   → [Direct-call] Diff Adjudicator (PASS required on candidate patch digest +
       spec criteria + test output; optional Math Reviewer pass for math diffs)
   → Worker / Orchestrator commits via bin/tw-commit (TW_COMMIT_PATHS + --only)
-      and appends verdict index to docs/REVIEW_LOG.md
+      and appends verdict index to workspace/orchestrator/REVIEW_LOG.md
 ```
 
 **No gate, no worker dispatch; no adjudicator `PASS`, no commit.**
@@ -381,9 +407,9 @@ conversation history, zero file/shell tools):
 2. **Structured verdict output:** The call returns a strict verdict (`PASS`,
    `FAIL`, or `NEEDS_CLARIFICATION` / `HEURISTIC` where applicable) with
    line-referenced findings and zero prose filler.
-3. **Zero direct writes:** Direct-call seats have rank `0` (except
-   `math-reviewer` channel ownership) and never touch the repository; the
-   orchestrator records verdicts in `docs/REVIEW_LOG.md` and `docs/reports/`.
+3. **Zero direct writes:** Direct-call seats never touch the repository; the
+   orchestrator lands raw verdict artifacts under `workspace/_shared/verdicts/`
+   and appends index entries to `workspace/orchestrator/REVIEW_LOG.md`.
 4. **Fail-closed on ambiguity:** Missing provenance, truncated diffs, or
    unverifiable claims return `FAIL` (never an optimistic `PASS`).
 
@@ -393,15 +419,15 @@ Scientific and algorithmic projects may activate any subset of these four
 orthogonal modules:
 
 - **Module R1 — Frozen Reference Pin:** Maintain a minimal, standalone
-  reference implementation or frozen baseline package and mark it `owner`-owned
-  in `tools/ownership_map.py` (`"reference_pkg/": "owner"`). Every optimization
-  or refactor must pass bit-for-bit or bounded-tolerance parity checks against
-  the frozen oracle.
+  reference implementation or frozen baseline package at repo root and mark it
+  `owner`-owned in `tools/ownership_map.py` (`"reference_pkg/": "owner"`).
+  Every optimization or refactor must pass bit-for-bit or bounded-tolerance
+  parity checks against the frozen oracle.
 - **Module R2 — Claim Status Tags, Pre-Registration, and Embargo:** Tag every
   experimental variant explicitly as `[DEFAULT]` or `[NOT DEFAULT]` in reports
-  and specs. Freeze benchmark protocols and acceptance thresholds in a
-  committed pre-registration file *before* tuning; mark held-out evaluation
-  logs under an explicit **embargo** that development agents must never read.
+  and specs. Freeze benchmark protocols and acceptance thresholds under
+  `workspace/owner/` *before* tuning; mark held-out evaluation logs under an
+  explicit **embargo** that development agents must never read.
 - **Module R3 — Cross-Model Adversarial Review:** Pair two distinct model
   families for theoretical or empirical claims — one authors derivations and
   hypotheses, the second audits every theorem, boundary condition, and
@@ -409,9 +435,8 @@ orthogonal modules:
   falsification scripts.
 - **Module R4 — Machine-Checked Formal Proof Gate:** For core algebraic
   identities, bounds, or invariances, require a machine-checked proof under
-  `formal/` (e.g., Lean 4 or Coq) verified to compile with zero unproven
-  placeholders (`sorry`/`admit`) before promoting the claim to a paper or
-  invariant.
+  `workspace/planner/formal/` (or project proof tree) verified to compile with
+  zero unproven placeholders (`sorry`/`admit`) before promoting the claim.
 
 ---
 
@@ -440,18 +465,19 @@ python3 tools/protocol_guards.py --guard ping   # guard wiring smoke check
 # Cold-start read order:
 #   1. AGENTS.md
 #   2. roles/<your-role>.md   (for session roles)
-#   3. docs/STATE-OF-THE-PROJECT.md
-#   4. SPEC.md (active round)
+#   3. workspace/planner/STATE.md
+#   4. workspace/planner/SPEC.md (active round)
 ```
 
 | Document | Purpose |
 |---|---|
-| [STATE-OF-THE-PROJECT.md](docs/STATE-OF-THE-PROJECT.md) | Situation report and current baseline |
-| [SPEC.md](SPEC.md) | Active milestones and closed-round summary |
-| [GATE_MANIFEST.md](gates/GATE_MANIFEST.md) | Frozen acceptance gates and SHA-256 hashes |
-| [INVARIANTS.md](docs/INVARIANTS.md) | Contract register with executable witnesses |
-| [BACKLOG.md](docs/BACKLOG.md) | Deferred items and evidenced write-offs |
-| [ORCHESTRATOR_LOG.md](docs/ORCHESTRATOR_LOG.md) | Round dispatch and gate execution log |
-| [REVIEW_LOG.md](docs/REVIEW_LOG.md) / [WORKER_LOG.md](docs/WORKER_LOG.md) | Adjudication index and worker handoffs |
-| [ADVISOR_NOTES.md](ADVISOR_NOTES.md) | Interactive Q&A findings |
-| [IDEAS-REVIEWER.md](docs/IDEAS-REVIEWER.md) / [IDEAS-ADVISOR.md](docs/IDEAS-ADVISOR.md) | Untested ideas and cheap falsifiers |
+| [STATE.md](workspace/planner/STATE.md) | Situation report and current baseline |
+| [SPEC.md](workspace/planner/SPEC.md) | Active milestones and closed-round summary |
+| [GATE_MANIFEST.md](workspace/test-creator/gates/GATE_MANIFEST.md) | Frozen acceptance gates and SHA-256 hashes |
+| [INVARIANTS.md](workspace/owner/INVARIANTS.md) | Owner-approved contract register |
+| [BACKLOG.md](workspace/planner/BACKLOG.md) | Deferred items and evidenced write-offs |
+| [orchestrator/LOG.md](workspace/orchestrator/LOG.md) | Round dispatch and gate execution log |
+| [orchestrator/REVIEW_LOG.md](workspace/orchestrator/REVIEW_LOG.md) | Mechanical index of direct-call verdicts |
+| [worker/LOG.md](workspace/worker/LOG.md) | Worker handoffs and reservations |
+| [advisor/NOTES.md](workspace/advisor/NOTES.md) | Interactive Q&A findings |
+| [test-creator/IDEAS.md](workspace/test-creator/IDEAS.md) / [advisor/IDEAS.md](workspace/advisor/IDEAS.md) | Untested ideas and cheap falsifiers |

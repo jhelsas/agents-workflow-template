@@ -1,11 +1,11 @@
-# ADVISOR_NOTES.md — Interactive Q&A Findings
+# workspace/advisor/NOTES.md — Interactive Q&A Findings
 
 **Owner:** `advisor` (`tools/ownership_map.py`). Append-only; never edit
 earlier entries retroactively (`AGENTS.md §2.8 rule 2`).
 
 **Purpose:** Record answers, sanity checks, and empirical spot verifications
 for `planner`, `orchestrator`, and `worker`. Untested hypotheses belong in
-`docs/IDEAS-ADVISOR.md`, not here.
+`workspace/advisor/IDEAS.md`, not here.
 
 ---
 
