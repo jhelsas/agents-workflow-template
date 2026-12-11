@@ -17,9 +17,26 @@ stay completely intact if `workspace/` is deleted (`workspace/ → root` is fine
 
 ## 1. Architecture in One Page
 
-The workflow separates **6 stateful session roles** (each owning its own
+The workflow separates **5 stateful session roles** (each owning its own
 `workspace/<role>/` directory by convention) from **5 stateless direct-call
 gates** (single-shot, tool-less verification calls invoked by the orchestrator).
+
+**Pointer and payload discipline.** A delegated subagent receives its scope as a
+**payload with two copies** — a disposable live copy and a write-once **canonical
+archive** under the orchestrator's workspace. Step 0 is fail-closed (absent,
+expired, consumed or mismatched ⇒ stop), the archive is never overwritten, and the
+archive writer must live *inside* `workspace/` because no root file may depend on
+it (`AGENTS.md §2.15a`).
+
+**Multi-leg gate discipline.** A gate seat may have **N legs**; every leg receives
+the **identical job**, and the quorum is **unanimous to pass, majority to block** —
+an approve needs every leg, a fail needs a majority, and the mixed case escalates
+with no auto-resolution and no extra model (`AGENTS.md §2.17`).
+
+**Retired seats.** Retiring a seat keeps its `workspace/<role>/` directory as a
+preserved record, turns its charter archival, and **retires its rank without
+reusing it** — "preserved read-only" is a protocol rule, not a lock
+(`AGENTS.md §2.0`).
 
 ### Session Roles
 
@@ -30,8 +47,7 @@ gates** (single-shot, tool-less verification calls invoked by the orchestrator).
 | **planner** | `{{TIER_FRONTIER}}` | `workspace/planner/` | Compiles `SPEC.md`, owns `STATE.md`/`BACKLOG.md`, terminates after compile | Executes milestones, chats |
 | **test-creator** | `{{TIER_STRONG}}` | `workspace/test-creator/` | Authors frozen acceptance gates under `gates/` before worker runs | Edits production code |
 | **worker** | `{{TIER_FAST}}` | `workspace/worker/` | Executes the Part 1 TDD loop against frozen gates, runs experiments | Compiles specs, edits `workspace/test-creator/` |
-| **advisor** | `{{TIER_FAST}}` | `workspace/advisor/` | On-demand Q&A, sanity checks, empirical spot verification | Compiles specs, executes milestones, gates |
-| **theorist** *(opt.)* | `{{TIER_FRONTIER}}` | `workspace/theorist/` | Mathematical derivations, paper-ready analysis, cross-model review | Bypasses frozen gates or specs |
+| **theorist** *(opt.)* | `{{TIER_FRONTIER}}` | `workspace/theorist/` | Derivations, paper-ready analysis, Mode 1 interpretation gate; up to three independent instances | Bypasses frozen gates or specs |
 
 ### Stateless Direct-Call Gates (`AGENTS.md §2.17`)
 
@@ -80,10 +96,11 @@ agent-workflow-template/
 ├── roles/                       ← canonical role charters & rubrics (planner-owned, outside workspace/)
 │   ├── orchestrator.md          ├── planner.md
 │   ├── test-creator.md          ├── worker.md
-│   ├── advisor.md               ├── theorist.md
+│   ├── advisor.md               ├── theorist.md   (advisor.md = archival; retired seat)
 │   ├── plan-reviewer.md         ├── test-validator.md
 │   ├── diff-adjudicator.md      └── math-reviewer.md  (direct-call rubrics)
 ├── .agents/agents/              ← example thin host adapters (session roles only)
+│   └── payloads/                ← disposable live payload copies (canonical archive is under workspace/)
 └── workspace/                   ← pure harness coordination layer (detachable from project code)
     ├── owner/
     │   └── INVARIANTS.md        ← owner-approved executable contract register (rank 9)
@@ -93,14 +110,16 @@ agent-workflow-template/
     │   └── BACKLOG.md           ← deferred items & evidenced write-offs
     ├── orchestrator/
     │   ├── LOG.md               ← round dispatch & gate ledger
-    │   └── REVIEW_LOG.md        ← mechanical index of direct-call verdicts
+    │   ├── REVIEW_LOG.md        ← mechanical index of direct-call verdicts
+    │   ├── REGISTRY.md          ← append-only process findings (optional, AGENTS.md §2.19)
+    │   └── payload/<role>/gen-NN-<session>.md  ← write-once canonical payload archive (§2.15a)
     ├── test-creator/
     │   └── IDEAS.md             ← untested ideas from gate design (gates/ itself lives at root)
     ├── worker/
     │   └── LOG.md               ← worker handoffs & reservations
-    ├── advisor/
-    │   ├── NOTES.md             ← interactive Q&A findings
-    │   └── IDEAS.md             ← advisor untested ideas
+    ├── advisor/                 ← ARCHIVAL: retired seat's preserved record, never appended to
+    │   ├── NOTES.md
+    │   └── IDEAS.md
     ├── theorist/
     │   └── README.md            ← optional mathematical derivations & reviews
     ├── plan-reviewer/
@@ -144,6 +163,12 @@ agent-workflow-template/
    proofs.
 9. **Run one small end-to-end smoke milestone** through the full
    gate-before-commit loop before scheduling larger rounds.
+10. **Name the `{{ESCALATION_ADDRESSEE}}`** if you run any multi-leg gate, and
+    decide then whether the optional process registry (`AGENTS.md §2.19`) is
+    worth a channel in your project.
+11. **If you retire a seat, use the archival pattern** (`AGENTS.md §2.0`): keep
+    the workspace, turn the charter archival, and retire the rank without reusing
+    it.
 
 ---
 
@@ -162,6 +187,7 @@ agent-workflow-template/
 | `{{TIER_FRONTIER}}` | Frontier planning/math model ID | `model-frontier` |
 | `{{TEST_CMD}}` | Targeted test invocation | `bin/tw-test tests/test_mod.py -q` |
 | `{{SUITE_CMD}}` | Full-suite pre-commit command | `bin/tw-suite` |
+| `{{ESCALATION_ADDRESSEE}}` | Who a mixed multi-leg gate verdict escalates to (§2.17) | `the owner` |
 
 The `tw-` wrapper prefix is arbitrary. If you rename it, update `bin/`,
 `AGENTS.md`, `tools/protocol_guards.py`, `tools/ownership_map.py`,
@@ -192,3 +218,11 @@ The `tw-` wrapper prefix is arbitrary. If you rename it, update `bin/`,
 6. **Executable wrapper guards & witnessed compaction:** High-frequency rules
    run automatically at `bin/tw-*` (pinned by hermetic tests), and append-only
    channels compact closed rounds on schedule so KV-cache prefixes stay clean.
+7. **Two-copy delegation payloads with a canonical archive:** Delegated scope
+   travels as a disposable live copy plus a write-once tracked archive under the
+   orchestrator's workspace, so a generation's authorization survives a clone and
+   a later disagreement parks rather than repairs (`AGENTS.md §2.15a`).
+8. **Read-open, write-closed `workspace/`:** Every role may *read* every
+   `workspace/<role>/` subtree without a payload, while writes stay owner-only by
+   rank. The read side is advisory and is stated as such — no read gate is
+   claimed (`AGENTS.md §2.0`, Clause A).

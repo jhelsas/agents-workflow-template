@@ -3,8 +3,8 @@
 > **Owner:** `planner` (`tools/ownership_map.py`). Append-only register of
 > deferred milestones, parked todos, and deliberate write-offs. Active work
 > lives in [`workspace/planner/SPEC.md`](../SPEC.md); untested ideas live in
-> [`workspace/test-creator/IDEAS.md`](../test-creator/IDEAS.md) and
-> [`workspace/advisor/IDEAS.md`](../advisor/IDEAS.md).
+> [`workspace/test-creator/IDEAS.md`](../test-creator/IDEAS.md) and the **archival**
+> [`workspace/advisor/IDEAS.md`](../advisor/IDEAS.md) (retired seat — cite only).
 >
 > **Write-off rule:** An item may be written off only with an explicit reason
 > and a pointer to committed evidence (report, commit, or falsification run).

@@ -1,5 +1,17 @@
 # Advisor — Role Definition (Canonical, Host-Neutral)
 
+> **RETIRED SEAT — ARCHIVAL RECORD; DO NOT STAFF.** This seat has been retired.
+> Its charter is preserved **as the dated record**, not as a live role: do not
+> dispatch it, and do not append to `workspace/advisor/` — its channels are dated
+> records, not live channels. Its rank is **retired and never reused**; the rank
+> entry stays in `tools/ownership_map.py` because removing it would re-home
+> `workspace/advisor/` to the convention fallback and drop the seat's append-only
+> guard (`AGENTS.md §2.0`). "Preserved read-only" is a **protocol rule, not a
+> lock** — a role ranked above the retired seat may still commit an appended
+> change under that directory, and the ownership guard then merely logs a
+> rank-above line. The text below is retained verbatim as the record of what the
+> seat did while it was live.
+
 > **Read order:** `AGENTS.md` FIRST, then this file, then
 > `workspace/planner/STATE.md`. `AGENTS.md` is authoritative (§2.0).
 >

@@ -81,8 +81,9 @@ The following execution loop governs milestone-driven implementation work.
   recorded verdicts while the orchestrator lands verbatim captures as
   same-owner.
 
-This workflow separates **6 stateful session roles** from **5 stateless
-direct-call gates** (§2.17):
+This workflow separates **5 stateful session roles** from **5 stateless
+direct-call gates** (§2.17). One seat (`theorist`) holds one transport of each
+class: an interactive session *and* a single-shot interpretation gate.
 
 | Canonical File | Seat | Mode | Workspace |
 |---|---|---|---|
@@ -90,7 +91,6 @@ direct-call gates** (§2.17):
 | `roles/planner.md` | `planner` | Session | `workspace/planner/` |
 | `roles/test-creator.md` | `test-creator` | Session | `workspace/test-creator/` |
 | `roles/worker.md` | `worker` | Session | `workspace/worker/` |
-| `roles/advisor.md` | `advisor` | Session | `workspace/advisor/` |
 | `roles/theorist.md` | `theorist` | Session / Direct-call | `workspace/theorist/` |
 | `roles/plan-reviewer.md` | `plan-reviewer` | Direct-call rubric | `workspace/plan-reviewer/` *(orchestrator-owned)* |
 | `roles/test-validator.md` | `test-validator` | Direct-call rubric | `workspace/test-validator/` *(orchestrator-owned)* |
@@ -103,7 +103,55 @@ Reserved workspaces:
   locks; rank 9 automatically).
 - `workspace/_shared/` — shared cross-role reports (`reports/`; writable by any
   role unless locked via `TW_LOCK_FILE`).
-- `workspace/_archive/` — retired role workspaces (`owner`-owned, read-only).
+- `workspace/_archive/` — retired role workspaces (`owner`-owned; read-only by
+  protocol rule, not by a lock).
+
+**Clause A — `workspace/` read-open / write-closed.** Every `workspace/<role>/`
+subtree is **readable by every role**, without permission and without a payload.
+Reading is not endorsement and grants nothing: a reader may quote what it reads,
+must not present another role's work as its own, and inherits **no write
+authority**.
+
+- **Writes are unchanged.** Writes remain exactly what `tools/ownership_map.py`
+  enforces: restricted to the subtree's registered owner, rank-graded, an
+  equal-or-lower-rank crossing refused (exit 2) unless the owner hatch is opened
+  (§2.10 rule 1a). This clause changes the **read** side only.
+- **The read-open half is advisory, not mechanically enforced.** No read gate
+  and no read guard exists; `tools/protocol_guards.py` enforces no read rule.
+  State that plainly — a false enforcement claim would be worse than the honest
+  statement.
+- **Reconciliation with §2.8 rule 2 (one sentence):** read-open does not relax
+  append-only or single-owner channel discipline; it only removes the read
+  barrier.
+- **Reserved subtrees — compliance, not exceptions.** `workspace/_shared/` is
+  SHARED-writable and is not a `<role>` folder, so this clause neither opens nor
+  closes it; the same holds for every SHARED prefix in `tools/ownership_map.py`.
+  `workspace/_archive/` and `workspace/owner/` are readable by all and written by
+  their registered owner. The direct-call verdict workspaces are owned by
+  `orchestrator` (above) so it can land verbatim captures: each is written by its
+  registered owner and readable by all, which is compliance, not an exception.
+- **Clause A exception register — the single named register of read exceptions.**
+  Every future exception lands **here** — never in a role file, never improvised
+  by a session. Each entry names path, who may read, who may write, and why:
+
+  | path | who may read | who may write | why |
+  |---|---|---|---|
+  | *(none at adoption)* | — | — | — |
+
+  To add an entry, append a row with all four fields; never edit an existing row.
+
+- **Retired seats — the archival pattern.** Retiring a seat is not deleting it.
+  A retired seat keeps its `workspace/<role>/` directory as a **preserved
+  record**, its charter becomes an **archival** role file (a banner at the top:
+  do not staff), and its **rank is retired and never reused**. The rank entry
+  stays in `tools/ownership_map.py` because removing it would **re-home the
+  directory to the convention fallback** (unknown subdirectories under
+  `workspace/` resolve to `planner`) and **drop the seat's append-only guard**,
+  which is keyed on the directory's registered owner. "Preserved read-only" is a
+  **protocol rule, not a lock**: a role ranked above the retired seat may still
+  commit an appended change under that directory, and the ownership guard then
+  merely logs a rank-above line. A retired seat's channels are dated records, not
+  live channels — cite them, never append to them.
 
 **Read order:** Session roles read `AGENTS.md` FIRST, then `roles/<role>.md`,
 then `workspace/planner/STATE.md`, then their active input channel.
@@ -187,6 +235,28 @@ tree rather than trusting any table.
   covariance, or whitened state across changing local coordinate frames without
   an isometric/orthogonal transport (e.g., polar factor) injects spurious
   distortion that breaks calibration of downstream statistics or gates.
+- **Hazard 14 — A gate that pins syntax cannot pin behaviour:** A control that
+  checks an import or a call proves structure; an implementation can call the
+  code, discard the result, and satisfy every node while being wrong. Make the
+  **data discriminate** — arrange the fixture so an implementation that ignores
+  the result prints a different verdict, pin both, and prove it with a mutation
+  that discards the result and turns the gate red.
+- **Hazard 15 — A predicate keyed on a token the seated rubric cannot emit:** A
+  rule that tests for a tag, field, or marker is **dead** when the seat's rubric
+  never emits it, and a dead rule makes its gate decorative. Check the predicate
+  against the **seat's own rubric**, not against what the predicate's author
+  assumed the output looks like.
+- **Hazard 16 — A transport change that carries a model or pin change:** Moving a
+  seat to a different route must move **only** the route. Quietly re-pointing a
+  moving alias to a dated snapshot is a reproducibility decision with its own
+  consequences (it stops tracking upstream) and is invisible in a diff that
+  claims to be about transport. Land it as its own ruling, or not at all.
+- **Hazard 17 — A verdict whose findings are all "the packet does not show X" is
+  void, not a judgement:** When every finding concerns the packet's completeness
+  rather than the artifact, the artifact was never reviewed. Record the verdict
+  as **`VOID`**, distinct from `FAIL`, or the record implies the artifact was
+  worse than it was. A gate packet carries the **artifact**, not a description of
+  it.
 
 <!-- Append project-specific hazards below (file:line, failure, fix, lesson). -->
 
@@ -245,7 +315,7 @@ protocol prose. Replace these four tier placeholders once at adoption time:
 
 | Tier Placeholder | Intended Capability | Roles Using This Tier |
 |---|---|---|
-| `{{TIER_FAST}}` | Fast, low-latency execution | `worker`, `advisor` |
+| `{{TIER_FAST}}` | Fast, low-latency execution | `worker` |
 | `{{TIER_MID}}` | Reliable structured control / coordination | `orchestrator`, `test-validator` |
 | `{{TIER_STRONG}}` | Strong code & test synthesis / adjudication | `test-creator`, `diff-adjudicator`, `plan-reviewer` |
 | `{{TIER_FRONTIER}}` | Frontier mathematical & architectural reasoning | `planner`, `math-reviewer`, `theorist` |
@@ -270,11 +340,13 @@ Rules for all agents:
    | `gates/` | `test-creator` | Frozen acceptance gates + `GATE_MANIFEST.md` |
    | `workspace/test-creator/IDEAS.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design |
    | `workspace/worker/LOG.md` | `worker` | Milestone handoffs, test logs, and reservations |
-   | `workspace/advisor/NOTES.md` | `advisor` | Interactive Q&A findings and empirical spot checks |
-   | `workspace/advisor/IDEAS.md` | `advisor` | Untested ideas and falsifiers from Q&A |
-   | `workspace/theorist/` | `theorist` | Derivations, LaTeX drafts, cross-model reviews (optional) |
+   | `workspace/theorist/` | `theorist` | Derivations, drafts, cross-model reviews (optional) |
    | `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` | Formal math gate verdicts (optional) |
+   | `workspace/orchestrator/REGISTRY.md` | `orchestrator` | Append-only process findings (§2.19, optional) |
    | `workspace/_shared/` | `SHARED` | Immutable dated reports (`reports/`) & verbatim verdicts (`verdicts/`) |
+
+   A **retired** seat's channels are not live rows: they stay as the dated
+   record under `workspace/<role>/`, never appended to (§2.0).
 
 3. **Test creator (`roles/test-creator.md`):** Authors standalone acceptance
    gates under `gates/` from the approved `SPEC.md`
@@ -285,8 +357,10 @@ Rules for all agents:
 5. **Worker (`roles/worker.md`):** Executes the Part 1 TDD loop against frozen
    gates. Cannot modify `gates/` (`guard_ownership`
    refuses).
-6. **Advisor (`roles/advisor.md`):** On-demand Q&A and empirical verification.
-   Never compiles specs, executes milestones, or issues formal gate verdicts.
+6. **Theorist (`roles/theorist.md`, optional):** Derivations, paper-ready
+   analysis, and the Mode 1 interpretation gate. Never compiles specs, executes
+   milestones, or issues diff verdicts. The optional three-instance shape is
+   specified below.
 7. **Prefix stability:** Keep static context (`AGENTS.md` → `roles/<role>.md` →
    `workspace/planner/STATE.md` → `workspace/planner/SPEC.md`) ahead of
    volatile content for KV-cache reuse.
@@ -298,6 +372,32 @@ Rules for all agents:
    to update rules, numeric floors/tolerances, comparison branches, or default
    constants) to the `math-reviewer` direct-call gate. Do not escalate pure
    documentation or formatting diffs.
+
+**Theorist seats — the optional shape.** The `theorist` seat may be staffed as
+up to **three independent interactive instances**; the count, their tiers, and
+whether they exist at all are adoption choices (`{{TIER_FRONTIER}}`, or whatever
+the adopter assigns). The shape is governed by four rules:
+
+- **Independence, stated as a discipline and not as a safeguard.** The instances
+  run independently and **no instance reviews another's derivations or probes**.
+  This is a protocol rule only — it is not mechanically enforced, and no seat
+  should claim that it is. Never sweep or overwrite another instance's branch or
+  uncommitted files.
+- **Author-side retraction duty, separate from review.** When an instance's
+  **own** claim is falsified — by the interpretation gate, by a probe, or by data
+  — that instance must issue an explicit **retraction or a numbered revision**
+  rather than quietly dropping the claim. This is the author's duty, not a
+  reviewer's finding, and it is what keeps a retained claim honest after the
+  fact.
+- **Two distinct modes, two distinct output schemas.** **Mode 1** is the
+  single-shot interpretation gate (§2.17): packaged input, strict verdict, no
+  tools, no session, no loop. **Mode 2** is interactive research (derivations,
+  probes, drafts): broad reading is permitted, and the deliverable is an artifact
+  with caveats, not a verdict. A Mode 2 session is never a gate; a Mode 1 call
+  never becomes a conversation.
+- **Default is paper-only.** An interactive instance writes derivations and
+  reports by default; running probes or writing to a branch is an
+  **owner-authorized exception**, kept on its **own** branch.
 
 ### 2.9 Line-by-line itemization protocol
 
@@ -382,6 +482,59 @@ name (fail-closed). Escape hatches (`TW_GUARDS_BYPASS`, `TW_COMPACTION`,
 `TW_OWNERSHIP`) reject malformed or reasonless invocations and log every use to
 `.tw_guards.log`.
 
+### 2.15a Delegation payload contract
+
+When one session delegates a task to another session (a *delegated subagent*),
+the delegated scope travels as a **payload with two copies**. Neither copy
+carries a model id or vendor path: scope is expressed as rules, tiers and
+placeholders (§2.8).
+
+- **Live copy** — `.agents/payloads/<agent-id>.md`, disposable host state,
+  managed exclusively by `tools/payload_helper.py` (`write`, `verify`,
+  `consume`). **One live file per role** (one-active-payload semantics); the live
+  copy stays gitignored and regenerable.
+- **Canonical archive copy** —
+  `workspace/<orchestrator-role>/payload/<role>/gen-NN-<session>.md`,
+  **tracked** state under the orchestrator's workspace, and the **authoritative
+  scope-authorization record**. The archive is tracked deliberately: an untracked
+  archive would not survive a clone, leaving the disposable copy as the only
+  survivor on a new host. A generation exists as a record **only when its
+  archive file exists**.
+- **Direction.** Generate → the helper writes the live copy → the archive writer
+  copies the live **bytes** into the archive. The archive is **write-once**: one
+  file per generated payload, never overwritten — including superseded, failed,
+  and never-launched delegations, because the payload *is* the
+  scope-authorization record. `<agent-id>` is the delegate's `<role>` directory
+  name; the generation renders `gen-NN`, zero-padded to two digits.
+- **Step 0 (fail-closed).** A delegated session's first action is to read and
+  verify its live copy. Absent, expired, mismatched session or generation, or
+  already `consumed` ⇒ **STOP and report — never improvise scope.**
+- **Disagreement (fail-closed).** If the live copy and its archived counterpart
+  differ at all, the delegation is **parked** and a **new generation** is
+  required. There is **no repair mode**: an archive is never edited to match a
+  live file.
+- **The one permitted difference.** Once `consume` has run, the live copy's only
+  legitimate mutation is its `status` field's `active` → `consumed` transition —
+  `consume` is the only writer of `status`. The archive keeps the generated state
+  unchanged, and agreement from then on means envelope equality with `status`
+  excluded.
+- **The one-way law constrains where the writer lives.** The archive writer must
+  be a script **inside `workspace/`** — e.g.
+  `workspace/<orchestrator-role>/archive_payload.py`, with its `check_*`-named
+  self-check beside it. A root file (`tools/`, `bin/`, `tests/`) **may not**
+  import or open anything under `workspace/` (§2.0), so putting the writer in
+  `tools/` breaks the deletion invariant: deleting `workspace/` would leave a
+  root script that cannot run. The permitted direction is the reverse — a
+  `workspace/` script reads root state and writes **only inside its own owner's
+  subtree** — and a `check_*`-named self-check is never collected by a
+  `tests/`-scoped suite.
+- **Read-open (Clause A, §2.0).** The archive is readable by every role. Reading
+  it grants **no scope**: authorization binds at the delegate's step-0 verify,
+  never at read time.
+- **Not a gate.** Direct-call gates are single HTTP requests with verbatim
+  verdict captures (§2.17); they generate no payloads and get no archive entry —
+  nobody invents artifacts for them.
+
 ### 2.16 Gate-before-commit execution chain
 
 Every implementation milestone follows a strict pre-commit gating pipeline so
@@ -427,6 +580,44 @@ conversation history, zero file/shell tools):
 4. **Fail-closed on ambiguity:** Missing provenance, truncated diffs, or
    unverifiable claims return `FAIL` (never an optimistic `PASS`).
 
+**Multi-leg gate discipline.** A host may let a gate seat be served by more than
+one model. A seat configured that way has **N legs**; **nothing in this protocol
+fixes N** — the adopter chooses it at adoption, exactly as it chooses each leg's
+model and the escalation addressee below. A single-leg seat (`N = 1`) is the
+default shape, and its quorum degenerates to that leg's verdict. The rules:
+
+1. **Identical jobs.** Every leg receives the **identical job** — the same pinned
+   input digest, the same rubric, and the same acceptance criteria. No leg gets a
+   narrower scope, a lighter rubric, an artifact subset, or a different question.
+2. **Independent single-shot legs.** Each leg is its **own** single-shot call, so
+   invariants 1–8 apply **per leg**: its own capture file, its own metadata
+   record, its own usage record, and invariant 1 kept per leg — each leg receives
+   exactly one request for the artifact, and the legs are not retries of one
+   another.
+3. **Quorum — unanimous to pass, majority to block.**
+   - **Every leg `APPROVE` → `APPROVE`.**
+   - **Every leg `FAIL` → `FAIL`.**
+   - **Any `FAIL` majority → `FAIL`**, with each dissenting `APPROVE` verdict
+     recorded verbatim. No escalation.
+   - **Otherwise** — an `APPROVE` majority that is not unanimous, or no majority
+     at all — **escalate to `{{ESCALATION_ADDRESSEE}}`** with every leg's
+     verdict, and **park the gate until that ruling**. Nothing is auto-resolved,
+     and **no extra leg and no extra model is added.**
+   The asymmetry is one fact: **an `APPROVE` requires every leg; a `FAIL`
+   requires a majority.** It is stated as a rule — no cost, effort, token or
+   budget rationale belongs in it.
+4. **A failed leg parks the gate.** A transport failure, a truncation, a missing
+   usage record, a model-echo mismatch, or an out-of-schema verdict parks the
+   gate (§2.17 invariant 8). The quorum is applied only to the **surviving**
+   legs; a failed leg is never counted as either verdict.
+5. **Recovery re-runs only the failed legs.** A failed leg is re-run only under a
+   **new owner word**, on the **same pinned digest**: surviving legs' verdicts
+   are reused, because a verdict binds to its input digest and not to the call
+   that produced it. If the digest has changed, **every** leg re-runs. A re-run
+   goes to the **same** model the leg it replaces used — never a different one.
+   Each re-run is a new call: its capture name gains a `-rerun<N>` suffix before
+   the extension, and no earlier capture is overwritten or appended to.
+
 ### 2.18 Optional Plug-In Research Modules (R1–R4)
 
 Scientific and algorithmic projects may activate any subset of these four
@@ -451,6 +642,56 @@ orthogonal modules:
   identities, bounds, or invariances, require a machine-checked proof under
   `workspace/planner/formal/` (or project proof tree) verified to compile with
   zero unproven placeholders (`sorry`/`admit`) before promoting the claim.
+
+### 2.19 Process registry (optional)
+
+An optional, **orchestrator-owned, append-only** channel,
+`workspace/orchestrator/REGISTRY.md`, recording what the loop has learned about
+**itself** — defect classes in the machinery, independent of which artifact was
+under review. Entries are never edited after landing; a correction is a new entry
+that supersedes by id. Enable it in projects that run enough rounds for process
+defects to recur; skip it otherwise. It is a register, not a gate.
+
+**What belongs here** — and what must be pointed to, never copied:
+
+| belongs here | belongs elsewhere (point, never copy) |
+|---|---|
+| a defect class in the loop itself | an artifact defect → the planner's backlog |
+| a gate's *lesson*, not its verdict | the verdict → the orchestrator's review-log index |
+| an owner ruling that changed the machinery | the ruling text → `AGENTS.md` |
+| a recurring blind spot across seats | a code hazard → `AGENTS.md` §2.4 |
+
+**Entry schema:**
+
+```text
+### R-NNN — <one-line title>
+- **class:** rule-cannot-fail | claim-exceeds-evidence | packet-defect | identity-drift | scope-smuggle | convergence | evidence-gap
+- **date:** YYYY-MM-DD
+- **symptom:** what was observed
+- **rule it implies:** the sentence a future session should follow
+- **incident:** the concrete case, with the artifact path
+- **status:** open | settled | proposed-to-planner
+```
+
+The `class` vocabulary is closed at adoption time; extend it by editing this
+list, not by inventing one value per entry. A `rule it implies` is a sentence a
+future session should follow — it is not a rule until it lands in `AGENTS.md`.
+
+**What this register does not do — its stated limits:**
+
+- **It grants no authority.** An entry changes no protocol text, widens no seat's
+  scope, and authorizes no action. A rule it implies lands in `AGENTS.md` by the
+  normal planner path, and only then binds.
+- **It does not duplicate the backlog.** Artifact defects stay in
+  `workspace/planner/BACKLOG.md`; this channel holds process defects and points
+  at the artifact record.
+- **It does not adjudicate.** It records; the gate seats judge.
+- **It does not claim its entries are the important ones.** They are the ones
+  observed, which is a small and biased sample of one workflow's lifetime.
+- **The rule the channel exists to enforce:** a finding that names the
+  registering seat's **own** error is recorded as plainly as one that names
+  another's. A register that collects only other seats' mistakes is a defence
+  exhibit, not a record.
 
 ---
 
@@ -493,5 +734,6 @@ python3 tools/protocol_guards.py --guard ping   # guard wiring smoke check
 | [orchestrator/LOG.md](workspace/orchestrator/LOG.md) | Round dispatch and gate execution log |
 | [orchestrator/REVIEW_LOG.md](workspace/orchestrator/REVIEW_LOG.md) | Mechanical index of direct-call verdicts |
 | [worker/LOG.md](workspace/worker/LOG.md) | Worker handoffs and reservations |
-| [advisor/NOTES.md](workspace/advisor/NOTES.md) | Interactive Q&A findings |
-| [test-creator/IDEAS.md](workspace/test-creator/IDEAS.md) / [advisor/IDEAS.md](workspace/advisor/IDEAS.md) | Untested ideas and cheap falsifiers |
+| [orchestrator/REGISTRY.md](workspace/orchestrator/REGISTRY.md) | Append-only process findings (§2.19, optional) |
+| [test-creator/IDEAS.md](workspace/test-creator/IDEAS.md) | Untested ideas and cheap falsifiers |
+| [advisor/](workspace/advisor/) | *(archival — retired seat's preserved record, §2.0)* |

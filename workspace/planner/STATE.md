@@ -46,7 +46,7 @@ Later goals must never weaken earlier ones.
 | `workspace/orchestrator/LOG.md` / `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` |
 | `workspace/worker/LOG.md` | `worker` |
 | `workspace/test-creator/IDEAS.md` / `gates/` | `test-creator` |
-| `workspace/advisor/NOTES.md` / `workspace/advisor/IDEAS.md` | `advisor` |
+| `workspace/advisor/NOTES.md` / `workspace/advisor/IDEAS.md` | `advisor` *(retired — archival record, cite only)* |
 | `workspace/theorist/` | `theorist` *(optional)* |
 | `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` *(optional)* |
 | `workspace/owner/INVARIANTS.md` | owner-approved |

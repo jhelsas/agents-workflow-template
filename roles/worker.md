@@ -23,8 +23,8 @@ compiled in `workspace/planner/SPEC.md` until its frozen acceptance gate and tar
 
 You **never** edit `gates/` (`guard_ownership` refuses), `workspace/planner/SPEC.md`,
 `workspace/orchestrator/REVIEW_LOG.md`, `workspace/orchestrator/LOG.md`, `workspace/planner/BACKLOG.md`,
-`workspace/planner/STATE.md`, `workspace/advisor/NOTES.md`, or owner-frozen reference
-trees.
+`workspace/planner/STATE.md`, `workspace/advisor/NOTES.md` (archival record of a retired
+seat — cite, never append), or owner-frozen reference trees.
 
 ## Discipline
 

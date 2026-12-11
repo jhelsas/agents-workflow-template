@@ -1,5 +1,9 @@
 # IDEAS-ADVISOR — Advisor Untested Ideas
 
+> **ARCHIVAL RECORD — RETIRED SEAT (do not append).** This was the `advisor`
+> seat's ideas channel while the seat was live; the seat is retired (`AGENTS.md
+> §2.0`), so this file is a dated record to cite, never a live channel.
+
 > **Owner:** `advisor` (`tools/ownership_map.py`). Append-only channel for
 > untested hypotheses and exploratory proposals surfaced during Q&A sessions.
 > Verified findings belong in `workspace/advisor/NOTES.md`; this file holds untested

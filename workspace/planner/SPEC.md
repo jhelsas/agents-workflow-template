@@ -1,7 +1,8 @@
 # SPEC.md — Milestone Register
 
 > **Owner:** `planner` (`tools/ownership_map.py`). Compiled from the owner's
-> goals, `workspace/orchestrator/REVIEW_LOG.md` findings, `workspace/advisor/NOTES.md`, and `workspace/planner/BACKLOG.md`
+> goals, `workspace/orchestrator/REVIEW_LOG.md` findings, the **archival**
+> `workspace/advisor/` record (retired seat — cite only, never a live input), and `workspace/planner/BACKLOG.md`
 > graduations. Every compiled round must pass the `plan-reviewer` direct-call
 > gate before `test-creator` authors frozen gates under `gates/`
 > (`AGENTS.md §2.16`).

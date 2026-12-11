@@ -13,6 +13,9 @@ SINGLE SOURCE OF TRUTH for:
          lower-rank role can edit its own charter or weaken protocol tooling.
   4. Append-only channel predicate (`is_append_only_channel`), consumed by
      `tools/protocol_guards.py` so channels never drift across two files.
+  5. Retired seats (`RETIRED_SEATS`): a seat whose rank entry is RETAINED for
+     ownership and append-only-guard reasons, but which is never staffed
+     (§2.0 archival pattern).
 
 Harness-detachability invariant:
   Deleting `workspace/` must leave all production code, permanent `tests/`,
@@ -38,6 +41,17 @@ RANKS: dict[str, int] = {
     "orchestrator": 7,
     "owner": 9,
 }
+
+# Retired seats: rank RETAINED, seat NOT staffed (§2.0 archival pattern).
+# Retiring a seat never removes its rank entry. Removal would re-home the
+# seat's `workspace/<role>/` directory to the convention fallback (unknown
+# subdirectories resolve to `planner`) and would drop the directory's
+# append-only guard, which is keyed on the registered owner. The retired rank
+# is never reused, and the seat's channels stay a dated record — cited, never
+# appended to.
+RETIRED_SEATS: frozenset[str] = frozenset({
+    "advisor",
+})
 
 # Explicit OWNED paths outside `workspace/<role>/` (protocol, charters,
 # permanent frozen gates, wrappers, and optional owner-frozen baselines).
@@ -110,6 +124,11 @@ def _workspace_owner(p: str) -> str | None:
         return "owner"
     if segment in DIRECT_CALL_SEATS:
         return "orchestrator"
+    if segment in RETIRED_SEATS:
+        # A retired seat resolves to its retired owner exactly as a live seat
+        # does: the registered owner keeps the directory's append-only guard and
+        # prevents re-homing to the convention fallback (§2.0).
+        return segment
     if segment in RANKS:
         return segment
     # Unknown subdirectory under workspace/ fails closed to planner-owned.

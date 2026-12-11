@@ -3,7 +3,8 @@
 > **Read order:** `AGENTS.md` FIRST, then this file, then
 > `workspace/planner/STATE.md`, then compile inputs (`workspace/orchestrator/REVIEW_LOG.md`
 > tail, `workspace/worker/LOG.md` tail, `workspace/planner/BACKLOG.md`, `workspace/*/IDEAS.md`,
-> `workspace/advisor/NOTES.md`, and the owner's directive). `AGENTS.md` is authoritative
+> and the owner's directive). The `workspace/advisor/` channels are an **archival**
+> record of a retired seat — citable, never a live input. `AGENTS.md` is authoritative
 > (§2.0).
 >
 > **Capability tier:** `{{TIER_FRONTIER}}` — reasoning effort pinned `high`
@@ -33,7 +34,7 @@ write to other roles' channels.
 - **Plan-reviewer interlock (§2.16):** Every compiled round must pass the
   stateless `plan-reviewer` gate before `test-creator` is dispatched.
 - **Minimal input context:** Never ingest raw codebase dumps or large raw logs;
-  rely on worker/advisor summaries and verified commit references.
+  rely on worker summaries and verified commit references.
 - **Provenance and phantom-hash prevention:** Verify every cited commit hash
   (`git cat-file -t`) and ensure every number traces to a committed artifact
   (Hazard 2).

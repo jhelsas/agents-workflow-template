@@ -1,5 +1,9 @@
 # workspace/advisor/NOTES.md — Interactive Q&A Findings
 
+> **ARCHIVAL RECORD — RETIRED SEAT (do not append).** This was the `advisor`
+> seat's findings channel while the seat was live; the seat is retired (`AGENTS.md
+> §2.0`), so this file is a dated record to cite, never a live channel.
+
 **Owner:** `advisor` (`tools/ownership_map.py`). Append-only; never edit
 earlier entries retroactively (`AGENTS.md §2.8 rule 2`).
 
