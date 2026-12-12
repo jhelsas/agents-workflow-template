@@ -69,9 +69,12 @@ The following execution loop governs milestone-driven implementation work.
 - **Project tree (root):** Source code, permanent `tests/`, project `README.md`
   and user-facing docs, plus optional owner-frozen reference baselines.
 - **Protocol & charters (root, `planner`-owned):** `AGENTS.md` (at root for
-  automatic host discovery), `roles/*.md` (kept *outside* `workspace/<role>/`
-  so no role can edit its own charter to widen permissions), `bin/tw-*`, and
-  `tools/{protocol_guards,ownership_map}.py`.
+  automatic host discovery), `roles/` (every charter, kept *outside*
+  `workspace/<role>/` so no role can edit its own charter to widen
+  permissions), and the `bin/` and `tools/` prefixes — every wrapper and every
+  tool, including the payload helper. These four entries and `gates/` (owned by
+  `test-creator`) are the whole owned set outside `workspace/`; a new file
+  under a prefix is covered without touching the map.
 - **Role workspaces (`workspace/<role>/`):** Every registered seat has a 1-to-1
   directory under `workspace/<role>/` governed by convention
   (`tools/ownership_map.py`). Session workspaces are owned by `<role>`;
@@ -290,8 +293,18 @@ Every milestone in `workspace/planner/SPEC.md` must specify:
 **Gate:** `gates/R<NN>/m<NNN>/test_gate.py` (`RED-first` | `GREEN-baseline`)
 **Test:** `bin/tw-test <target>`
 **Done when:** <observable, testable completion condition>
-**Status:** pending
+
+**Status transitions** (append one line per change, oldest first; a written line
+is never edited):
+YYYY-MM-DD — pending
 ```
+
+`SPEC.md` is an append-only channel, so a milestone's status is a **log, not a
+field**: each change appends one transition line and nothing already written is
+modified. The commit guard enforces this as an unchanged byte prefix, so an
+in-place edit of the status — or an insertion between two existing lines — is
+refused. The same holds for a situation report: a re-dated `STATE.md` is an
+appended dated line, never a rewritten header.
 
 For implementation, wiring, or measurement milestones, the planner must include
 an ordered task decomposition (`Task N.1`, `Task N.2`, ...) specifying where
@@ -329,21 +342,33 @@ Rules for all agents:
    prefixes remain cacheable (`tools/ownership_map.py` enforces ownership and
    append-only protection automatically by convention):
 
-   | Workspace Path | Owner | Purpose |
-   |---|---|---|
-   | `workspace/owner/INVARIANTS.md` | `owner` | Contract register with executable witnesses (rank 9) |
-   | `workspace/planner/SPEC.md` | `planner` | Active milestones and closed-round summaries |
-   | `workspace/planner/STATE.md` | `planner` | Situation report and current baseline |
-   | `workspace/planner/BACKLOG.md` | `planner` | Deferred items and evidenced write-offs |
-   | `workspace/orchestrator/LOG.md` | `orchestrator` | Round execution ledger and gate dispatch record |
-   | `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` | Mechanical index of direct-call adjudication verdicts |
-   | `gates/` | `test-creator` | Frozen acceptance gates + `GATE_MANIFEST.md` |
-   | `workspace/test-creator/IDEAS.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design |
-   | `workspace/worker/LOG.md` | `worker` | Milestone handoffs, test logs, and reservations |
-   | `workspace/theorist/` | `theorist` | Derivations, drafts, cross-model reviews (optional) |
-   | `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` | Formal math gate verdicts (optional) |
-   | `workspace/orchestrator/REGISTRY.md` | `orchestrator` | Append-only process findings (§2.19, optional) |
-   | `workspace/_shared/` | `SHARED` | Immutable dated reports (`reports/`) & verbatim verdicts (`verdicts/`) |
+   | Workspace path | Owner | Purpose | Guard |
+   |---|---|---|---|
+   | `workspace/owner/INVARIANTS.md` | `owner` | Contract register with executable witnesses (rank 9) | append-only, never compacted |
+   | `workspace/planner/SPEC.md` | `planner` | Active milestones and closed-round summaries | append-only |
+   | `workspace/planner/STATE.md` | `planner` | Situation report and current baseline | append-only |
+   | `workspace/planner/BACKLOG.md` | `planner` | Deferred items and evidenced write-offs | append-only |
+   | `workspace/orchestrator/LOG.md` | `orchestrator` | Round execution ledger and gate dispatch record | append-only |
+   | `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` | Mechanical index of direct-call adjudication verdicts | append-only |
+   | `workspace/orchestrator/REGISTRY.md` | `orchestrator` | Process findings about the loop itself (§2.19, optional) | append-only, never compacted |
+   | `gates/GATE_MANIFEST.md` | `test-creator` | Frozen gate record: the hash of every gate file | append-only, never compacted |
+   | `gates/` | `test-creator` | Frozen acceptance gate trees | write-once artifacts, ownership-guarded, not byte-guarded |
+   | `workspace/test-creator/IDEAS.md` | `test-creator` | Untested ideas and falsifiers spotted during gate design | append-only |
+   | `workspace/worker/LOG.md` | `worker` | Milestone handoffs, test logs, and reservations | append-only |
+   | `workspace/math-reviewer/MATH-REVIEW.md` | `orchestrator` | Formal math gate verdicts (optional): authored by the gate seat, landed verbatim by the orchestrator | append-only |
+   | `workspace/orchestrator/payload/` | `orchestrator` | Write-once delegation-payload archive (§2.15a), one file per generation | append-only, never compacted |
+   | `workspace/_archive/` | `owner` | Dated archival records of retired seats | append-only, never compacted |
+   | `workspace/theorist/` | `theorist` | Derivations, drafts, cross-model reviews (optional) | append by convention, not guarded |
+   | `workspace/_shared/` | `SHARED` | Dated reports (`reports/`) & verbatim verdicts (`verdicts/`) | append by convention, not guarded |
+
+   The **Guard** column is the whole of the append-only claim: a row marked
+   `append-only` is enforced as an unchanged byte prefix at the commit boundary
+   (`is_append_only_channel` in `tools/ownership_map.py`), and a row marked
+   `not guarded` is a convention between sessions that nothing checks. A change
+   to a channel is recorded as an **appended entry**; a status change is an
+   appended transition line (§2.6), never an in-place edit of a field. Every
+   guarded path is an exact path in that map — adding a channel means adding a
+   row here and a path there, and a name that appears in neither is a stray.
 
    A **retired** seat's channels are not live rows: they stay as the dated
    record under `workspace/<role>/`, never appended to (§2.0).
@@ -412,13 +437,21 @@ When a deep codebase audit is requested:
 1. **One deliverable, one commit, one owner.** Each role commits its own work.
    `tools/ownership_map.py` resolves ownership by convention (`workspace/<role>/**`
    → `<role>`, `workspace/_archive/**` → `owner`, `workspace/_shared/**` →
-   `SHARED`, `roles/` & `AGENTS.md` & tooling → `planner`).
+   `SHARED`). Outside `workspace/` the owned set is **exactly** five entries —
+   `AGENTS.md`, `roles/`, `tools/`, `bin/` (each `planner`) and `gates/`
+   (`test-creator`) — and they are owned as prefixes, so a new file under
+   `tools/` or `bin/` is covered without editing the map. **Everything else at
+   root is unmapped and writable by any registered role**: that is the adopter's
+   own source tree, which no template can know, and it is a stated limit rather
+   than a hole to be discovered later.
 1a. **Rank-graded ownership (`guard_ownership`):** A role may commit another
    role's `OWNED` path only from a **strictly higher rank** (logged to
    `.tw_guards.log`; the lower-ranked owner notes disagreements on its own
    channel and escalates to the owner). Equal-or-lower crossings refuse
    (exit 2) unless authorized via `TW_OWNERSHIP=1` + non-empty
-   `TW_OWNERSHIP_REASON`. Unknown roles fail closed (rank 0).
+   `TW_OWNERSHIP_REASON`. An **unregistered role label is refused** — the guard
+   does not rank an unknown name at 0, because 0 is a gate seat's precedence and
+   a typo must not inherit it.
 2. **Handoff is an explicit state:** End every turn either with deliverables
    committed and a channel handoff entry, or with an explicit path reservation.
 3. **Shared-index isolation:** In multi-session trees, always pass
@@ -452,6 +485,16 @@ constrained the intended mechanism rather than an unrelated artifact.
   against git history (no open item lost, every hash exists). Commit with
   `TW_COMPACTION=1` and non-empty `TW_COMPACTION_REASON` (logged to
   `.tw_guards.log`).
+- **Eligibility is a closed list, not "whatever the predicate covers."** The
+  hatch reaches only the channels `tools/ownership_map.py` lists as compactable.
+  A frozen gate record (`gates/GATE_MANIFEST.md`), the process registry
+  (§2.19), the owner's contract register, a dated archival record under
+  `workspace/_archive/` and the write-once payload archive (§2.15a) are **never
+  compaction-eligible**: the guard refuses, and a genuine exception is a
+  protocol change by the planner, never a runtime override.
+- **A status change is not a compaction.** Appending a status-transition line
+  (§2.6) is an ordinary append and needs no hatch; needing the hatch to record
+  a routine status change would itself be a design defect.
 
 ### 2.14 Extended-work scheduling
 
@@ -469,7 +512,7 @@ boundary, pinned by the hermetic suite `tests/test_protocol_guards.py`:
 |---|---|---|
 | `ping` | CLI / tests | Module import and CLI wiring smoke test |
 | `commit-trailer` | `bin/tw-commit` | Matching single `Role:` body line, `Co-authored-by:` trailer, and `--role` arg |
-| `append-only` | `bin/tw-commit` | Zero deletions in staged `workspace/` append-only channels (unless `TW_COMPACTION=1` + reason) |
+| `append-only` | `bin/tw-commit` | Unchanged byte prefix in every guarded channel — a deletion, an edit, or an insertion between two existing lines is refused (unless `TW_COMPACTION=1` + reason on a compaction-eligible channel, §2.13) |
 | `ownership` | `bin/tw-commit` | Convention-based rank-graded ownership (`tools/ownership_map.py`) and optional `TW_LOCK_FILE` |
 | `staged-scope` | `bin/tw-commit` | Validated `TW_COMMIT_PATHS` claim for shared-index `--only` commits (no phantoms or half-renames) |
 | `packet-hash` | `bin/tw-commit` | Staged blob SHA-256 verification against `TW_PACKET_MANIFEST` (inert if unset) |
@@ -650,7 +693,10 @@ An optional, **orchestrator-owned, append-only** channel,
 **itself** — defect classes in the machinery, independent of which artifact was
 under review. Entries are never edited after landing; a correction is a new entry
 that supersedes by id. Enable it in projects that run enough rounds for process
-defects to recur; skip it otherwise. It is a register, not a gate.
+defects to recur; skip it otherwise. It is a register, not a gate. It is a
+guarded channel in the §2.8 table (an unchanged byte prefix at the commit
+boundary) and it is **not** compaction-eligible (§2.13): a register whose closed
+entries could be collapsed would lose exactly the record it exists to keep.
 
 **What belongs here** — and what must be pointed to, never copied:
 

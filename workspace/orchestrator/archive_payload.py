@@ -42,7 +42,15 @@ import sys
 OK, VIOLATION = 0, 2
 ARCHIVE_ROOT = os.path.join("workspace", "orchestrator", "payload")
 LIVE_DIR = os.path.join(".agents", "payloads")
-AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+#: An agent id becomes a DIRECTORY name under the archive root, so it is one
+#: ordinary segment: letters, digits, `_`, `-` and single interior dots. `.` and
+#: `..` are refused explicitly, and so is any `..` anywhere in the id — the
+#: permissive `^[A-Za-z0-9_.-]+$` accepted both, and a containment check
+#: measured against a root that already included the id then called the escape
+#: safe (R11). `tools/payload_helper.py` states the same rule; the writer, the
+#: checker and the helper must agree, or a payload is created that can never be
+#: archived (or is archived outside its owner's subtree).
+AGENT_ID_RE = re.compile(r"^(?!\.\.?$)(?!.*\.\.)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$")
 #: A session id becomes a PATH COMPONENT in the archive filename, so it is
 #: validated as strictly as the agent id. Single-sourced here and imported by
 #: check_archive_payload.py: two validators with two different rules is how a
@@ -50,6 +58,13 @@ AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 #: would accept a trailing newline.
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 FENCE_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
+
+
+def agent_id_ok(agent_id) -> bool:
+    """A safe agent id: one segment, no `.`, no `..`, no leading/trailing dot."""
+    if not isinstance(agent_id, str) or len(agent_id) > 64:
+        return False
+    return bool(AGENT_ID_RE.fullmatch(agent_id))
 
 
 def session_ok(session) -> bool:
@@ -195,8 +210,13 @@ def _create_in_dir(dir_fd: int, name: str) -> int:
 
 def cmd_archive(args) -> int:
     """Archive the live copy; refuse rather than overwrite an existing generation."""
-    if not AGENT_ID_RE.match(args.agent_id):
-        return _fail(f"invalid agent-id {args.agent_id!r}")
+    if not agent_id_ok(args.agent_id):
+        return _fail(
+            f"invalid agent-id {args.agent_id!r} — one path segment of "
+            f"letters, digits, '_', '-' and single interior dots; '.' and '..' "
+            f"are refused because the id names a directory under the archive "
+            f"root"
+        )
     live = _live_path(args.repo, args.agent_id)
     if not os.path.isfile(live):
         return _fail(f"absent live copy — {live}")
@@ -237,6 +257,15 @@ def cmd_archive(args) -> int:
         )
     dest = archive_path(args.repo, envelope)
     owner_root = os.path.join(args.repo, ARCHIVE_ROOT, str(envelope["agent_id"]))
+    # Two containment checks, because one is not enough: the owner directory is
+    # DERIVED from the id, so a root that already includes the id cannot detect
+    # an id that escaped it. The archive root is the real boundary (R11).
+    archive_root = os.path.join(args.repo, ARCHIVE_ROOT)
+    if not safe_dest(dest, archive_root):
+        return _fail(
+            f"refused: the archive path resolves outside the archive root "
+            f"{ARCHIVE_ROOT}{os.sep} or crosses a symlink — {dest}"
+        )
     if not safe_dest(dest, owner_root):
         return _fail(
             f"refused: the archive path escapes the owner's subtree or crosses a "

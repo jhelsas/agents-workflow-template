@@ -1,19 +1,30 @@
 #!/usr/bin/env python3
-"""Convention-based rank-graded ownership map (AGENTS.md §2.10 rule 1a).
+"""Convention-based rank-graded ownership map (AGENTS.md §2.10 rule 1).
 
 SINGLE SOURCE OF TRUTH for:
   1. RANKS — each role's commit-precedence integer (higher = higher precedence).
   2. Directory convention under `workspace/`:
-       - `workspace/<role>/**` -> OWNED by `<role>` (for any role in RANKS,
-         including `workspace/owner/**` at rank 9).
-       - `workspace/_archive/**` -> OWNED by `owner` (read-only archive).
-       - `workspace/_shared/**` -> SHARED (any role; optional `TW_LOCK_FILE`).
-  3. Protocol & charter paths (`OWNED`) outside `workspace/`:
-       - `AGENTS.md`, `roles/`, `tools/`, `bin/` are `planner`-owned so no
-         lower-rank role can edit its own charter or weaken protocol tooling.
+        - `workspace/<role>/**` -> OWNED by `<role>` (for any role in RANKS,
+          including `workspace/owner/**` at rank 9).
+        - `workspace/_archive/**` -> OWNED by `owner` (read-only archive).
+        - `workspace/_shared/**` -> SHARED (any role; optional `TW_LOCK_FILE`).
+  3. Protocol prefixes outside `workspace/` (`OWNED`): EXACTLY `AGENTS.md`,
+     `roles/`, `tools/`, `bin/` (all `planner`) and `gates/` (`test-creator`).
+     That list is closed and is what the manual states: nothing else at root is
+     owned, and an adopter's own source tree stays unmapped and writable. The
+     prefixes are owned as prefixes — a new file under `tools/` or `bin/` is
+     covered without editing this map — because a list presented as a prefix
+     policy is how a policy comes to be wider than its mechanism.
   4. Append-only channel predicate (`is_append_only_channel`), consumed by
-     `tools/protocol_guards.py` so channels never drift across two files.
-  5. Retired seats (`RETIRED_SEATS`): a seat whose rank entry is RETAINED for
+     `tools/protocol_guards.py` so channels never drift across two files. The
+     guarded set is an exact path list mirroring the manual's channel table
+     (§2.8 rule 2) plus two declared subtrees: the write-once payload archive
+     and dated archival records.
+  5. Compaction-hatch eligibility (`is_compactable`): the *only* channels a
+     §2.13 compaction may rewrite. Frozen gate records, the process registry,
+     dated archival records and the write-once archive are excluded, so the
+     hatch is not a blanket key.
+  6. Retired seats (`RETIRED_SEATS`): a seat whose rank entry is RETAINED for
      ownership and append-only-guard reasons, but which is never staffed
      (§2.0 archival pattern).
 
@@ -53,19 +64,15 @@ RETIRED_SEATS: frozenset[str] = frozenset({
     "advisor",
 })
 
-# Explicit OWNED paths outside `workspace/<role>/` (protocol, charters,
-# permanent frozen gates, wrappers, and optional owner-frozen baselines).
-# Adopting projects: pin frozen reference trees here as `"reference_pkg/": "owner"`.
+# Explicit OWNED paths outside `workspace/<role>/`. This is the whole list; no
+# other root path is owned. Adopting projects: pin frozen reference trees here
+# as `"reference_pkg/": "owner"`.
 OWNED: dict[str, str] = {
     "AGENTS.md": "planner",
     "roles/": "planner",
+    "tools/": "planner",
+    "bin/": "planner",
     "gates/": "test-creator",
-    "tools/protocol_guards.py": "planner",
-    "tools/ownership_map.py": "planner",
-    "bin/tw-commit": "planner",
-    "bin/tw-test": "planner",
-    "bin/tw-suite": "planner",
-    "bin/tw-review-diff": "planner",
 }
 
 # SHARED prefixes: writable by any role unless gated by TW_LOCK_FILE.
@@ -75,11 +82,28 @@ SHARED: tuple[str, ...] = ("workspace/_shared/", ".agents/")
 WORKSPACE_ROOT = "workspace/"
 ARCHIVE_PREFIX = "workspace/_archive/"
 SHARED_PREFIX = "workspace/_shared/"
+#: The write-once payload archive (§2.15a). Every generation is a new file;
+#: an existing one is byte-frozen, so the subtree is judged by the
+#: append-only predicate (unchanged byte prefix) rather than by ownership
+#: alone — a committed generation could otherwise be edited and recommitted.
+PAYLOAD_ARCHIVE_PREFIX = "workspace/orchestrator/payload/"
+#: Dated archival records: a seat's preserved record directory under the
+#: archive root. Its markdown files are never edited (§2.0), so they are
+#: guarded and are NOT compaction-eligible.
+ARCHIVAL_RECORD_PREFIX = ARCHIVE_PREFIX
+
+#: The subtrees the predicate covers beyond the exact channel paths — each one
+#: is a row of the manual's channel table, so the two lists stay comparable.
+GUARDED_SUBTREES: tuple[str, ...] = (
+    PAYLOAD_ARCHIVE_PREFIX,
+    ARCHIVAL_RECORD_PREFIX,
+)
 
 # Stateless direct-call gates return verdicts only and never commit directly;
 # their workspace verdict directories are owned by `orchestrator` (rank 7) so
 # authoring roles (ranks 1-5) cannot tamper with recorded verdicts while the
-# orchestrator lands verbatim captures as same-owner.
+# orchestrator lands verbatim captures as same-owner. A direct-call seat
+# therefore does NOT own the directory its verdicts are filed in.
 DIRECT_CALL_SEATS: frozenset[str] = frozenset({
     "plan-reviewer",
     "test-validator",
@@ -87,22 +111,48 @@ DIRECT_CALL_SEATS: frozenset[str] = frozenset({
     "math-reviewer",
 })
 
-# Top-level append-only channel filenames under `workspace/<role>/`, plus
-# specific nested append-only manifests. Single-sourced here for guard_append_only.
-APPEND_ONLY_NAMES: frozenset[str] = frozenset({
-    "SPEC.md",
-    "STATE.md",
-    "BACKLOG.md",
-    "INVARIANTS.md",
-    "LOG.md",
-    "REVIEW_LOG.md",
-    "REGISTRAR.md",
-    "NOTES.md",
-    "IDEAS.md",
-    "MATH-REVIEW.md",
-})
-APPEND_ONLY_EXACT: frozenset[str] = frozenset({
+# Guarded append-only channels — EXACT repo-relative paths, one per row of the
+# manual's channel table (§2.8 rule 2). Adding a channel means adding a row
+# THERE and a path HERE; a name that appears in no row is a stray, and a row
+# that appears here is guarded.
+GUARDED_CHANNELS: tuple[str, ...] = (
     "gates/GATE_MANIFEST.md",
+    "workspace/math-reviewer/MATH-REVIEW.md",
+    "workspace/orchestrator/LOG.md",
+    "workspace/orchestrator/REGISTRY.md",
+    "workspace/orchestrator/REVIEW_LOG.md",
+    "workspace/owner/INVARIANTS.md",
+    "workspace/planner/BACKLOG.md",
+    "workspace/planner/SPEC.md",
+    "workspace/planner/STATE.md",
+    "workspace/test-creator/IDEAS.md",
+    "workspace/worker/LOG.md",
+)
+
+# Rows of the same table that are deliberately NOT byte-guarded, and must be
+# labelled as such in the manual rather than called immutable. A guarded
+# declaration in prose that no mechanism backs is the defect this map exists
+# to prevent.
+UNGUARDED_CHANNELS: frozenset[str] = frozenset({
+    "workspace/theorist/",   # freeform research area: append by convention
+    "workspace/_shared/",    # shared reports: append by convention, not guarded
+    "gates/",                # frozen gate trees: write-once artifacts, guarded
+                             # by ownership (rank) rather than by bytes
+})
+
+# Channels a §2.13 compaction may collapse in place. Everything in
+# GUARDED_CHANNELS that is absent here is never compaction-eligible: frozen
+# gates, the process registry ("never edited after landing", §2.19), the
+# owner's contract register, dated archival records and the write-once archive.
+COMPACTABLE_CHANNELS: frozenset[str] = frozenset({
+    "workspace/math-reviewer/MATH-REVIEW.md",
+    "workspace/orchestrator/LOG.md",
+    "workspace/orchestrator/REVIEW_LOG.md",
+    "workspace/planner/BACKLOG.md",
+    "workspace/planner/SPEC.md",
+    "workspace/planner/STATE.md",
+    "workspace/test-creator/IDEAS.md",
+    "workspace/worker/LOG.md",
 })
 
 
@@ -167,20 +217,66 @@ def owner_of(path: str) -> str | None:
     return None
 
 
+def is_registered(role: str) -> bool:
+    """True iff `role` is a registered seat — an IDENTITY, not merely rank 0.
+
+    A guard must refuse an unregistered role label outright. Ranking an unknown
+    label at 0 would make it indistinguishable from a direct-call gate seat and
+    let a typo, a stale name, or an invented role commit under an authority
+    nobody granted.
+    """
+    return role in RANKS
+
+
 def rank_of(role: str) -> int:
-    """Return a role's commit-precedence rank; unknown roles fail closed (0)."""
+    """Return a role's commit-precedence rank; unknown roles fail closed (0).
+
+    Callers that accept a role label from the command line MUST gate on
+    `is_registered` first (an unknown label is refused, not ranked 0).
+    """
     return RANKS.get(role, 0)
 
 
+def channel_names() -> frozenset[str]:
+    """Basenames of the guarded channels — the manual's table must name each.
+
+    The instrument for the table/predicate equality check: a basename that
+    appears in the predicate and nowhere in the manual is a stray, and a
+    guarded row whose basename is missing here is an unguarded claim.
+    """
+    return frozenset(p.rsplit("/", 1)[-1] for p in GUARDED_CHANNELS)
+
+
 def is_append_only_channel(path: str) -> bool:
-    """True if `path` is a governed append-only channel under `workspace/`."""
+    """True if `path` is guarded as append-only (unchanged byte prefix).
+
+    Three sources, all declared above: the exact channel paths of the manual's
+    table, every file of the write-once payload archive, and every dated
+    archival record (a markdown file inside a preserved record directory), plus
+    a retired seat's own preserved record files, which stay guarded by the
+    archival pattern (§2.0).
+    """
     p = _norm(path)
-    if p in APPEND_ONLY_EXACT:
+    if p in GUARDED_CHANNELS:
         return True
-    if not p.startswith(WORKSPACE_ROOT):
-        return False
-    parts = p.split("/")
-    # Direct child of `workspace/<role>/<filename>` for any live role.
-    if len(parts) == 3 and parts[1] in RANKS and parts[2] in APPEND_ONLY_NAMES:
-        return True
+    if p.startswith(PAYLOAD_ARCHIVE_PREFIX):
+        return len(p) > len(PAYLOAD_ARCHIVE_PREFIX)
+    if p.startswith(ARCHIVAL_RECORD_PREFIX):
+        parts = p[len(ARCHIVAL_RECORD_PREFIX):].split("/")
+        return len(parts) == 2 and parts[1].endswith(".md")
+    if p.startswith(WORKSPACE_ROOT):
+        parts = p.split("/")
+        if len(parts) == 3 and parts[1] in RETIRED_SEATS and parts[2].endswith(".md"):
+            return True
     return False
+
+
+def is_compactable(path: str) -> bool:
+    """True if a §2.13 compaction hatch may rewrite `path` in place.
+
+    Eligibility is an explicit list, not "anything the predicate covers": the
+    hatch must not reach a frozen gate record, the process registry, the
+    owner's contract register, a dated archival record, or the write-once
+    archive.
+    """
+    return _norm(path) in COMPACTABLE_CHANNELS

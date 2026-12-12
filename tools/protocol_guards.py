@@ -8,7 +8,7 @@ Exit codes:
   2 = detected protocol violation (prints a concrete remediation message)
 
 SCOPE — READ THIS FIRST. These guards are WRAPPER-LEVEL ACCIDENT DETECTION.
-They catch honest mistakes (a forgotten trailer, a deleted channel line, an
+They catch honest mistakes (a forgotten trailer, a rewritten channel, an
 ownership crossing, an `--lf` with no recorded failure, or a shared-index
 commit sweep) at the `bin/tw-*` boundary. They are NOT authorization, identity
 verification, or model-access control: the caller self-declares its role, so a
@@ -29,7 +29,8 @@ Escape hatches (documented, validated, logged whenever used):
     .tw_guards.log, and a log that cannot be written refuses the bypass
     (exit 2).
   - TW_COMPACTION=1 + TW_COMPACTION_REASON=<text>: exempts `append-only` for a
-    witnessed §2.13 compaction; empty reason exits 2; logged to .tw_guards.log.
+    witnessed §2.13 compaction of an ELIGIBLE channel only (the list lives in
+    `tools/ownership_map.py`); empty reason exits 2; logged to .tw_guards.log.
   - TW_OWNERSHIP=1 + TW_OWNERSHIP_REASON=<text>: exempts an equal-or-lower-rank
     ownership crossing; empty reason exits 2; logged to .tw_guards.log.
 
@@ -253,32 +254,52 @@ def _base_rev(repo: str) -> str | None:
     return empty.stdout.strip() if empty.returncode == 0 else None
 
 
-def _channel_deletions(
+def _blob_at(repo: str, rev: str, path: str) -> bytes | None:
+    """Return the bytes of `path` at `rev`, or None when it does not exist there.
+
+    `rev=""` addresses the INDEX (`git show :<path>`).
+    """
+    proc = subprocess.run(
+        ["git", "show", f"{rev}:{path}"], cwd=repo, capture_output=True,
+    )
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _channel_rewrites(
     repo: str, targets: list[str] | None = None
 ) -> tuple[list[tuple[str, str]], str | None]:
-    """Return `(path, deleted_count)` deletions in the committed bytes.
+    """Return `(path, cause)` for every channel this commit would not extend.
+
+    A channel is append-only in the strict sense: the bytes recorded by the
+    commit must have the OLD bytes as an unchanged byte prefix. Counting
+    deleted lines is not enough — an insertion between two existing lines has
+    no deleted line and is still a rewrite (R06).
 
     Snapshot rule (module docstring): without `targets` a plain commit records
-    the index, so the cached diff is judged. With `targets` the wrapper will
-    run `git commit --only -- <paths>`, which records the WORKING-TREE bytes of
-    those paths, so the diff is taken against the base revision (R01) — the
-    index is not consulted and is not mutated.
+    the index, so the index bytes are judged. With `targets` the wrapper runs
+    `git commit --only -- <paths>`, which records the WORKING-TREE bytes of
+    those paths, so the working tree is judged against the base revision (R01)
+    — the index is not consulted and is not mutated.
+
+    Rename detection is disabled so that moving a channel away shows both the
+    deleted old path and the new one; otherwise `--name-only` reports only the
+    destination and the deletion would go unseen.
 
     Channel membership is single-sourced from `ownership_map.is_append_only_channel`
     (Hazard 1 — no duplicate path list in this file).
     """
     om = _load_ownership_map()
-    allowed = set(targets) if targets is not None else None
+    base = _base_rev(repo)
+    if base is None:
+        return [], (
+            "cannot resolve a base revision (HEAD nor the empty tree) to "
+            "judge the snapshot this commit would record"
+        )
+    cmd = ["git", "diff", "--name-only", "-z", "--no-renames"]
     if targets is None:
-        cmd = ["git", "diff", "--cached", "--numstat"]
+        cmd += ["--cached", base]
     else:
-        base = _base_rev(repo)
-        if base is None:
-            return [], (
-                "cannot resolve a base revision (HEAD nor the empty tree) to "
-                "judge the working-tree snapshot a scoped commit would record"
-            )
-        cmd = ["git", "diff", base, "--numstat", "--", *targets]
+        cmd += [base, "--", *targets]
     proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
     if proc.returncode != 0:
         return [], (
@@ -286,33 +307,54 @@ def _channel_deletions(
             + (proc.stderr.strip() or f"{' '.join(cmd)} failed")
         )
     out: list[tuple[str, str]] = []
-    for line in proc.stdout.splitlines():
-        parts = line.split("\t")
-        if len(parts) < 3:
-            continue
-        _added, deleted, path = parts[0], parts[1], parts[2]
-        if allowed is not None and path not in allowed:
-            continue
+    for path in [p for p in proc.stdout.split("\x00") if p]:
         if not om.is_append_only_channel(path):
             continue
-        if deleted not in ("0", "-"):
-            out.append((path, deleted))
+        old = _blob_at(repo, base, path)
+        if old is None:
+            continue  # a new channel file: there is no prefix to preserve
+        if targets is None:
+            new = _blob_at(repo, "", path)
+        else:
+            try:
+                with open(os.path.join(repo, path), "rb") as fh:
+                    new = fh.read()
+            except OSError:
+                new = None
+        if new is None:
+            out.append((path, "deleted"))
+        elif not new.startswith(old):
+            out.append((path, "bytes are not an unchanged prefix of the old file"))
     return out, None
 
 
 def guard_append_only(args) -> int:
     """Channels are append-only (§2.8 rule 2); §2.13 compaction is exempt.
 
+    Append-only is judged strictly: the new bytes must have the old bytes as an
+    unchanged prefix. An insertion between two existing lines is a rewrite and
+    is refused exactly as a deletion is (R06).
+
     TW_COMPACTION=1 is a CALLER ASSERTION, not a permission grant. When set,
     TW_COMPACTION_REASON must be non-empty (Hazard 8) and the exemption plus
-    touched paths are recorded to .tw_guards.log.
+    touched paths are recorded to .tw_guards.log. The hatch reaches ONLY the
+    channels `ownership_map.is_compactable` lists: a frozen gate record, the
+    process registry, the owner's contract register, a dated archival record
+    and the write-once archive stay append-only even under the hatch (R07).
     """
+    om = _load_ownership_map()
     targets: list[str] | None = None
     paths_file = getattr(args, "paths_file", None)
     if paths_file:
         targets, err = read_claim(paths_file)
         if err is not None:
             return _fail("append-only", err)
+
+    rewrites, snap_err = _channel_rewrites(args.repo, targets)
+    if snap_err is not None:
+        return _fail("append-only", snap_err)
+    snapshot = ("the working-tree snapshot of the claimed paths" if targets
+                else "the staged channels")
 
     if os.environ.get("TW_COMPACTION") == "1":
         reason = os.environ.get("TW_COMPACTION_REASON", "").strip()
@@ -322,27 +364,36 @@ def guard_append_only(args) -> int:
                 "TW_COMPACTION=1 set but TW_COMPACTION_REASON is empty -- "
                 "a §2.13 exemption must record its reason (Hazard 8)",
             )
-        touched_deletions, snap_err = _channel_deletions(args.repo, targets)
-        if snap_err is not None:
-            return _fail("append-only", snap_err)
-        touched = ",".join(p for p, _ in touched_deletions) or "(no deletions)"
+        ineligible = [(p, c) for p, c in rewrites if not om.is_compactable(p)]
+        if ineligible:
+            listing = ", ".join(p for p, _ in ineligible)
+            return _fail(
+                "append-only",
+                f"{listing}: not eligible for the §2.13 compaction hatch in "
+                f"{snapshot} -- the hatch reaches only the channels listed in "
+                "ownership_map.COMPACTABLE_CHANNELS; frozen gate records, the "
+                "process registry, the owner's contract register, dated "
+                "archival records and the write-once archive are append-only "
+                "without exception, and a corner case here is a protocol "
+                "change (planner), never a runtime override",
+            )
+        touched = ",".join(p for p, _ in rewrites) or "(no rewrites)"
         _log_line(args.repo, f"TW_COMPACTION=1 | {touched} | {reason}")
         return _pass("append-only", "exempt (TW_COMPACTION=1, §2.13; logged)")
-    bad, snap_err = _channel_deletions(args.repo, targets)
-    if snap_err is not None:
-        return _fail("append-only", snap_err)
-    if bad:
-        listing = ", ".join(f"{p} (-{d})" for p, d in bad)
+
+    if rewrites:
+        listing = ", ".join(f"{p} ({cause})" for p, cause in rewrites)
         return _fail(
             "append-only",
-            f"{listing}: channel lines deleted/rewritten in the snapshot "
-            "this commit would record -- channels are append-only (§2.8 rule "
-            "2); use TW_COMPACTION=1 with TW_COMPACTION_REASON for a "
-            "witnessed §2.13 compaction",
+            f"{listing}: channel bytes rewritten in {snapshot} -- channels "
+            "grow by append only, so the new file must start with the old "
+            "bytes (deleting a line, editing one, or inserting between two "
+            "existing lines are all rewrites; §2.8 rule 2). Record a change as "
+            "an appended entry, or use TW_COMPACTION=1 with "
+            "TW_COMPACTION_REASON for a witnessed §2.13 compaction of an "
+            "eligible channel",
         )
-    snapshot = ("working-tree snapshot of the claimed paths" if targets
-                else "staged channels")
-    return _pass("append-only", f"no deletions in {snapshot}")
+    return _pass("append-only", f"no rewrites in {snapshot}")
 
 
 def guard_review_diff(args) -> int:
@@ -476,19 +527,26 @@ def _own_listing(seq: list[tuple[str, str]]) -> str:
 
 
 def guard_ownership(args) -> int:
-    """Rank-graded ownership of commit paths (AGENTS.md §2.10 rule 1a).
+    """Rank-graded ownership of commit paths (AGENTS.md §2.10 rule 1).
 
     Checks either the claimed paths (`--paths-file`, when committing with
     `git commit --only`) or all staged paths (`git diff --cached`).
-      - OWNED paths (`workspace/<role>/**`, `workspace/_archive/**`, `roles/`,
-        `AGENTS.md`, guard tooling): same owner passes; strictly higher rank
-        passes and logs to `.tw_guards.log`; equal or lower rank refuses
-        (exit 2) unless `TW_OWNERSHIP=1` + non-empty `TW_OWNERSHIP_REASON`.
+      - The role label must be a REGISTERED seat. An unregistered label is
+        refused outright: ranking it 0 would make a typo or an invented role
+        indistinguishable from a direct-call gate seat (R05).
+      - OWNED paths (`workspace/<role>/**`, `workspace/_archive/**`, and the
+        closed protocol list `AGENTS.md`, `roles/`, `tools/`, `bin/`,
+        `gates/`): same owner passes; strictly higher rank passes and logs to
+        `.tw_guards.log`; equal or lower rank refuses (exit 2) unless
+        `TW_OWNERSHIP=1` + non-empty `TW_OWNERSHIP_REASON`.
       - SHARED paths (`workspace/_shared/**`, `.agents/`): writable unless
         claimed by another role in `TW_LOCK_FILE` (one `<role>\\t<path>` per
         line; host-local and uncommitted; an unreadable or unparseable lock
         refuses the path with a named cause rather than reading as "no claim").
-      - UNMAPPED paths: writable (fail-open).
+      - UNMAPPED paths — everything outside that closed list, which is the
+        adopter's own project source — are writable by any registered role.
+        That is a stated limit of the map, not an oversight: no template knows
+        an adopter's source layout.
     """
     role_arg = (args.role or "").strip()
     if not role_arg:
@@ -499,6 +557,14 @@ def guard_ownership(args) -> int:
         )
     role = _role_name(role_arg)
     om = _load_ownership_map()
+    if not om.is_registered(role):
+        return _fail(
+            "ownership",
+            f"{role!r} is not a registered role -- the ownership guard "
+            "refuses an unknown role label rather than ranking it 0 (an "
+            "unregistered label must not inherit a gate seat's precedence); "
+            f"registered roles: {', '.join(sorted(om.RANKS))}",
+        )
     my_rank = om.rank_of(role)
 
     paths_file = getattr(args, "paths_file", None)

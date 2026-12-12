@@ -812,3 +812,298 @@ def test_packet_hash_scoped_bytes_use_working_tree(tmp_path):
     p_red = run_guard("--guard", "packet-hash", "--repo", str(repo),
                       "--paths-file", str(claim), env=env)
     assert p_red.returncode == 2, p_red.stderr + p_red.stdout
+
+
+# --- B2: ownership map, channel predicate, compaction scope, archive (I2) ---
+#
+# Each pin states the class it protects and the mutation that must turn it red.
+# `om` is imported directly, exactly as `test_all_registered_roles...` does: the
+# map is the single source both the manual's table and the guard are checked
+# against, so a test that re-listed the channels itself would pin nothing.
+
+AGENTS = REPO / "AGENTS.md"
+ARCHIVE_WRITER = REPO / "workspace" / "orchestrator" / "archive_payload.py"
+PAYLOAD_HELPER = REPO / "tools" / "payload_helper.py"
+
+
+def _om():
+    if str(REPO / "tools") not in sys.path:
+        sys.path.insert(0, str(REPO / "tools"))
+    import ownership_map
+    return ownership_map
+
+
+def _mk_channel_repo(tmp: Path, rel: str, text: str) -> Path:
+    """Throwaway repo whose seed commit carries one (possibly guarded) file."""
+    tmp.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+    f = tmp / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+    subprocess.run(["git", "add", "-A"], cwd=tmp, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=a@b", "-c", "user.name=a",
+         "commit", "-q", "-m", "seed"],
+        cwd=tmp, check=True,
+    )
+    return f
+
+
+def _stage(repo: Path) -> None:
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+
+
+def test_registry_append_only(tmp_path):
+    """B2.1 / R06: the documented process registry is a guarded channel.
+
+    Kill test: remove `workspace/orchestrator/REGISTRY.md` from
+    ownership_map.GUARDED_CHANNELS -> the deletion below exits 0 and this pin
+    goes red.
+    """
+    ch = _mk_channel_repo(
+        tmp_path, "workspace/orchestrator/REGISTRY.md",
+        "### R-001 — first\n- class: claim-exceeds-evidence\n",
+    )
+    assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 0
+    ch.write_text("### R-002 — supersedes R-001\n- class: identity-drift\n")
+    _stage(tmp_path)
+    p = run_guard("--guard", "append-only", "--repo", str(tmp_path))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "REGISTRY.md" in p.stderr
+
+
+def test_insertion_is_rewrite(tmp_path):
+    """B2.2 / R06: an insertion between two existing lines is a rewrite.
+
+    Kill test: judge deletions only (the pre-fix `--numstat` rule) -> the
+    insertion below has zero deleted lines and exits 0, so this pin goes red.
+    """
+    ch = _mk_channel_repo(tmp_path, "workspace/worker/LOG.md", "line1\nline2\n")
+    ch.write_text(ch.read_text() + "line3\n")          # the append still passes
+    _stage(tmp_path)
+    assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 0
+    ch.write_text("line1\nINSERTED\nline2\nline3\n")   # no deleted line at all
+    _stage(tmp_path)
+    p = run_guard("--guard", "append-only", "--repo", str(tmp_path))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "LOG.md" in p.stderr and "prefix" in p.stderr
+
+
+def _channel_table() -> list[tuple[str, str]]:
+    """Parse the manual's single-owner channel table into (path, guard) rows."""
+    rows: list[tuple[str, str]] = []
+    in_table = False
+    for line in AGENTS.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("|") and "Workspace path" in stripped and "Guard" in stripped:
+            in_table = True
+            continue
+        if in_table:
+            if not stripped.startswith("|"):
+                break
+            cells = [c.strip() for c in stripped.strip("|").split("|")]
+            if not cells or set(cells[0]) <= {"-"}:
+                continue
+            rows.append((cells[0].strip("`"), cells[-1]))
+    return rows
+
+
+def test_channel_table_matches_predicate(tmp_path):
+    """B2.3 / R06: the manual's table and the predicate are the same set.
+
+    Two directions, two kill tests: delete a row from the manual (or add a
+    channel path the table does not name) -> red; add a stray name to the
+    predicate -> the name-set comparison goes red.
+    """
+    om = _om()
+    rows = _channel_table()
+    assert len(rows) >= 12, rows
+    table_text = AGENTS.read_text(encoding="utf-8")
+    subtrees = {p.rstrip("/") for p in om.GUARDED_SUBTREES}
+    unguarded_declared = {p.rstrip("/") for p in om.UNGUARDED_CHANNELS}
+    guarded_rows = set()
+    unguarded_rows = set()
+    for path, guard in rows:
+        p = path.rstrip("/")
+        if "append-only" in guard.lower():
+            if p in subtrees:
+                guarded_rows.add(p)
+                continue
+            guarded_rows.add(p)
+            assert p in om.GUARDED_CHANNELS, f"{p} is labelled append-only but unguarded"
+            assert om.is_append_only_channel(p), p
+        else:
+            assert "not guarded" in guard or "not byte-guarded" in guard, (p, guard)
+            unguarded_rows.add(p)
+            assert p in unguarded_declared, f"{p} is declared unguarded in the map"
+    assert guarded_rows == set(om.GUARDED_CHANNELS) | subtrees, (
+        sorted(guarded_rows ^ (set(om.GUARDED_CHANNELS) | subtrees))
+    )
+    assert unguarded_rows == unguarded_declared, sorted(
+        unguarded_rows ^ unguarded_declared
+    )
+    # Stray-name check: every guarded channel NAME is named by the table.
+    for name in om.channel_names():
+        assert name in table_text, f"{name} is guarded but no row names it"
+
+
+def test_compaction_scope(tmp_path):
+    """B2.4 / R07: the hatch cannot touch a frozen gate record or an archival record.
+
+    Kill test: make the hatch a blanket key (exempt every covered path) -> both
+    refusals below exit 0 and this pin goes red.
+    """
+    env = {"TW_COMPACTION": "1", "TW_COMPACTION_REASON": "scheduled, witnessed"}
+    frozen = _mk_channel_repo(tmp_path / "gate", "gates/GATE_MANIFEST.md",
+                              "| gate | sha256 |\n| m001 | abc |\n")
+    frozen.write_text("| gate | sha256 |\n")
+    _stage(tmp_path / "gate")
+    p_frozen = run_guard("--guard", "append-only", "--repo", str(tmp_path / "gate"),
+                         env=env)
+    assert p_frozen.returncode == 2, p_frozen.stderr + p_frozen.stdout
+    assert "GATE_MANIFEST.md" in p_frozen.stderr
+
+    record = _mk_channel_repo(tmp_path / "rec", "workspace/_archive/advisor/NOTES.md",
+                              "dated note one\ndated note two\n")
+    record.write_text("collapsed\n")
+    _stage(tmp_path / "rec")
+    p_rec = run_guard("--guard", "append-only", "--repo", str(tmp_path / "rec"),
+                      env=env)
+    assert p_rec.returncode == 2, p_rec.stderr + p_rec.stdout
+
+    # GREEN control: an eligible channel still compacts, and the use is logged.
+    ok = _mk_channel_repo(tmp_path / "ok", "workspace/orchestrator/LOG.md",
+                          "round 1\nround 2\n")
+    ok.write_text("rounds 1-2 collapsed\n")
+    _stage(tmp_path / "ok")
+    p_ok = run_guard("--guard", "append-only", "--repo", str(tmp_path / "ok"), env=env)
+    assert p_ok.returncode == 0, p_ok.stderr + p_ok.stdout
+    assert "TW_COMPACTION=1" in (tmp_path / "ok" / ".tw_guards.log").read_text()
+
+
+def test_identity_and_prefix(tmp_path):
+    """B2.5 / R05: an unregistered role is refused, and claimed prefixes are owned.
+
+    Kill tests: rank an unknown label at 0 -> the first exit 0; drop `tools/`
+    from OWNED -> the second exits 0.
+    """
+    # An unmapped path the unknown label COULD commit if it were ranked 0.
+    _repo_with_staged(tmp_path / "unknown", "src/project_module.py", b"VALUE = 1\n")
+    p_unknown = run_guard("--guard", "ownership", "--role", "mystery(model-x)",
+                          "--repo", str(tmp_path / "unknown"))
+    assert p_unknown.returncode == 2, p_unknown.stderr + p_unknown.stdout
+    assert "not a registered role" in p_unknown.stderr
+
+    _repo_with_staged(tmp_path / "prefix", "tools/payload_helper.py", b"# rewritten\n")
+    p_prefix = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                         "--repo", str(tmp_path / "prefix"))
+    assert p_prefix.returncode == 2, p_prefix.stderr + p_prefix.stdout
+    assert "tools/payload_helper.py" in p_prefix.stderr
+    assert "owner planner" in p_prefix.stderr
+
+    # GREEN control: the adopter's own source tree stays writable.
+    _repo_with_staged(tmp_path / "green", "src/project_module.py", b"VALUE = 1\n")
+    p_src = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                      "--repo", str(tmp_path / "green"))
+    assert p_src.returncode == 0, p_src.stderr + p_src.stdout
+
+
+def _run_tool(script: Path, *args: str, cwd: Path | None = None):
+    return subprocess.run([sys.executable, str(script), *args],
+                          capture_output=True, text=True, cwd=str(cwd or REPO))
+
+
+def test_agent_id_traversal(tmp_path):
+    """B2.6 / R11: `.` and `..` are refused by the helper AND the writer.
+
+    Kill test: restore the permissive `^[A-Za-z0-9_.-]+$` pattern -> both tools
+    accept the id, the writer resolves the archive path outside its subtree,
+    and this pin goes red.
+    """
+    repo = tmp_path / "trav"
+    repo.mkdir()
+    p = _run_tool(PAYLOAD_HELPER, "write", "--agent-id", "..", "--session", "s1",
+                  "--task", "x", "--repo", str(repo))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "invalid agent-id" in p.stderr
+
+    p = _run_tool(ARCHIVE_WRITER, "archive", "--agent-id", "..", "--repo", str(repo))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "invalid agent-id" in p.stderr
+
+    dotted = _run_tool(PAYLOAD_HELPER, "write", "--agent-id", "a..b", "--session",
+                       "s1", "--task", "x", "--repo", str(repo))
+    assert dotted.returncode == 2, dotted.stderr + dotted.stdout
+
+    # Nothing was created anywhere outside the archive subtree.
+    strays = [q for q in repo.rglob("gen-*.md") if "/payload/" not in str(q)]
+    assert not strays, strays
+    assert not list((repo / ".agents" / "payloads").glob("*.md"))
+
+
+def test_status_transition(tmp_path):
+    """B2.7 / R08: a status change is an appended line, never an in-place edit.
+
+    The guard half is a CONTROL, not a new mechanism: the strict prefix rule
+    already refuses an in-place edit and already permits an append (B1 landed
+    the byte-snapshot rule). What is red before this pin is the manual: it told
+    the writer to edit a `**Status:**` field in an append-only channel.
+    Kill tests: restore the editable status field to the §2.6 format -> the
+    prose assertion goes red; weaken the predicate to deletion-counting -> the
+    in-place edit below (which deletes no line, it replaces one) stays green.
+    """
+    ch = _mk_channel_repo(tmp_path, "workspace/planner/SPEC.md",
+                          "## Milestone 1\n**Status transitions**\n2026-01-01 — pending\n")
+    ch.write_text(ch.read_text() + "2026-01-02 — in progress\n")   # appended form
+    _stage(tmp_path)
+    assert run_guard("--guard", "append-only", "--repo", str(tmp_path)).returncode == 0
+    ch.write_text(ch.read_text().replace("2026-01-01 — pending", "2026-01-01 — done"))
+    _stage(tmp_path)
+    p = run_guard("--guard", "append-only", "--repo", str(tmp_path))
+    assert p.returncode == 2, p.stderr + p.stdout
+
+    manual = AGENTS.read_text(encoding="utf-8")
+    section = manual.split("### 2.6 Required", 1)[1].split("### 2.7", 1)[0]
+    assert "**Status:** pending" not in section
+    assert "Status transitions" in section
+    assert "never edited" in section
+
+
+def test_archive_write_once(tmp_path):
+    """B2.8 / R09: an archived generation cannot be rewritten once it is committed.
+
+    The guard is the chosen option (R07 landed first, so the hatch no longer
+    reaches the archive). Kill test: drop the archive subtree from
+    `is_append_only_channel` -> the rewrite below exits 0 and this pin goes red.
+    """
+    repo = tmp_path / "arch"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    w = _run_tool(PAYLOAD_HELPER, "write", "--agent-id", "worker", "--session", "s1",
+                  "--task", "scope", "--repo", str(repo))
+    assert w.returncode == 0, w.stderr + w.stdout
+    a = _run_tool(ARCHIVE_WRITER, "archive", "--agent-id", "worker", "--repo", str(repo))
+    assert a.returncode == 0, a.stderr + a.stdout
+    gen = repo / "workspace" / "orchestrator" / "payload" / "worker" / "gen-01-s1.md"
+    assert gen.is_file(), a.stdout
+    _stage(repo)
+    subprocess.run(["git", "-c", "user.email=a@b", "-c", "user.name=a",
+                    "commit", "-q", "-m", "archive"], cwd=repo, check=True)
+
+    gen.write_text(gen.read_text().replace("scope", "a different scope"))
+    _stage(repo)
+    p = run_guard("--guard", "append-only", "--repo", str(repo))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "gen-01-s1.md" in p.stderr
+
+    # GREEN control: a NEW generation is a new file, so it is not a rewrite.
+    nxt = gen.parent / "gen-02-s1.md"
+    nxt.write_text("---\n{\"agent_id\": \"worker\", \"session\": \"s1\", "
+                   "\"generation\": 2, \"status\": \"active\"}\n---\n\nnew\n")
+    _stage(repo)
+    p_new = run_guard("--guard", "append-only", "--repo", str(repo))
+    assert p_new.returncode == 2  # the rewritten gen-01 is still in the snapshot
+    subprocess.run(["git", "checkout", "HEAD", "--", "workspace"], cwd=repo, check=True)
+    nxt.write_text(nxt.read_text())
+    _stage(repo)
+    assert run_guard("--guard", "append-only", "--repo", str(repo)).returncode == 0

@@ -35,8 +35,22 @@ import sys
 
 OK, VIOLATION = 0, 2
 PAYLOAD_DIR = os.path.join(".agents", "payloads")
-AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+#: An agent id becomes a PATH COMPONENT (`<agent-id>.md` here, a directory name
+#: in the archive), so it is one ordinary segment: letters, digits, `_`, `-`
+#: and single interior dots. `.` and `..` are refused explicitly, and so is any
+#: `..` anywhere in the id — `^[A-Za-z0-9_.-]+$` alone accepts both, which is
+#: how `--agent-id ..` came to resolve outside the archive subtree (R11). The
+#: archive writer states the same rule; two validators with two different rules
+#: is how a writer and a checker come to disagree.
+AGENT_ID_RE = re.compile(r"^(?!\.\.?$)(?!.*\.\.)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$")
 FENCE_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
+
+
+def agent_id_ok(agent_id) -> bool:
+    """A safe agent id: one segment, no `.`, no `..`, no leading/trailing dot."""
+    if not isinstance(agent_id, str) or len(agent_id) > 64:
+        return False
+    return bool(AGENT_ID_RE.fullmatch(agent_id))
 
 
 def _fail(cause: str) -> int:
@@ -85,12 +99,17 @@ def _render(payload: dict) -> str:
 
 
 def _valid_id(agent_id: str) -> bool:
-    return bool(AGENT_ID_RE.match(agent_id))
+    return agent_id_ok(agent_id)
 
 
 def cmd_write(args) -> int:
     if not _valid_id(args.agent_id):
-        return _fail(f"invalid agent-id {args.agent_id!r}")
+        return _fail(
+            f"invalid agent-id {args.agent_id!r} — one path segment of "
+            f"letters, digits, '_', '-' and single interior dots; '.' and '..' "
+            f"are refused because the id names a file here and a directory in "
+            f"the archive"
+        )
     path = _path(args.repo, args.agent_id)
     existing = _load(args.repo, args.agent_id)
     generation = args.generation
@@ -125,7 +144,12 @@ def cmd_write(args) -> int:
 
 def cmd_verify(args) -> int:
     if not _valid_id(args.agent_id):
-        return _fail(f"invalid agent-id {args.agent_id!r}")
+        return _fail(
+            f"invalid agent-id {args.agent_id!r} — one path segment of "
+            f"letters, digits, '_', '-' and single interior dots; '.' and '..' "
+            f"are refused because the id names a file here and a directory in "
+            f"the archive"
+        )
     if args.session is None and args.generation is None:
         return _fail("no freshness context (pass --session and/or --generation)")
     payload = _load(args.repo, args.agent_id)
@@ -149,7 +173,12 @@ def cmd_verify(args) -> int:
 
 def cmd_consume(args) -> int:
     if not _valid_id(args.agent_id):
-        return _fail(f"invalid agent-id {args.agent_id!r}")
+        return _fail(
+            f"invalid agent-id {args.agent_id!r} — one path segment of "
+            f"letters, digits, '_', '-' and single interior dots; '.' and '..' "
+            f"are refused because the id names a file here and a directory in "
+            f"the archive"
+        )
     if args.session is None or args.generation is None:
         return _fail(
             "consume requires --session and --generation "
