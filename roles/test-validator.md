@@ -31,7 +31,7 @@
 ## Required Output Format
 
 ```markdown
-## Verdict: PASS | FAIL
+## Verdict: PASS | FAIL | VOID
 
 ### Summary
 <1-3 sentences stating whether the frozen gate is valid and killable.>
@@ -39,3 +39,7 @@
 ### Findings
 - [BLOCKING | ADVISORY] `<file>:<line>` — <concrete oracle defect and fix>
 ```
+
+`VOID` means the packet was incomplete and the gate was **never reviewed**; list
+the missing inputs instead of findings on the gate (Hazard 17). The three tokens
+are the closed vocabulary of `AGENTS.md §2.17` — no other word is a verdict.

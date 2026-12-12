@@ -40,7 +40,7 @@ Check every item below against the packet:
 ## Required Output Format
 
 ```markdown
-## Verdict: PASS | FAIL
+## Verdict: PASS | FAIL | VOID
 
 ### Summary
 <1-3 sentences stating the decision.>
@@ -55,3 +55,8 @@ Check every item below against the packet:
 - Provenance & test evidence: PASS | FAIL
 - Math escalation required: YES | NO
 ```
+
+`VOID` means the packet was incomplete and the patch was **never reviewed**; list
+the missing evidence instead of findings on the patch (Hazard 17). The three
+verdict tokens are the closed vocabulary of `AGENTS.md §2.17` — no other word is
+a verdict. The `Checks` rows are item verdicts, not the gate verdict.

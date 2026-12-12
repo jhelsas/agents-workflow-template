@@ -19,13 +19,18 @@ Two jobs, kept apart (R17, R18):
    tree. In the un-adopted template this assertion therefore skips rather than
    passing or failing — the tree is not yet a consumer of the slot.
 
-The verdict vocabulary pinned here is the block's OWN (`APPROVE` / `FAIL`). One
-closed vocabulary across every rubric and transition is a separate repair (R21,
-gated on an owner ruling); this file does not decide it.
+The verdict vocabulary is **closed** and single-sourced in `AGENTS.md §2.17`
+(R21/R22, decided by D1): the success token is the one the rubrics already
+emitted (`PASS`), and `VOID` is a distinct state for "the artifact was never
+reviewed" so a record cannot imply a judgement that never happened. Every
+rubric, every transition and every log format speaks that one vocabulary, and
+the sweep below fails if any of them drifts. `ESCALATE` and `PARK` are gate
+states the orchestrator's transition table produces; no rubric may emit them.
 """
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -33,21 +38,27 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 AGENTS = ROOT / "AGENTS.md"
 
+sys.path.insert(0, str(ROOT / "tools"))
+import ownership_map as om  # noqa: E402  (root tool: single source of the layer root)
+
 BLOCK_START = "**Multi-leg gate discipline.**"
 BLOCK_END = "### 2.18"
 
-# The block's own outcome tokens. `ESCALATE` and `PARK` are the two states the
-# block names without emitting them as a leg's verdict, which is why the rule is
-# only total once they are in the vocabulary.
-APPROVE, FAIL, ESCALATE, PARK = "APPROVE", "FAIL", "ESCALATE", "PARK"
+# The closed verdict vocabulary (§2.17). `PASS`/`FAIL`/`VOID` are the only
+# verdict tokens a rubric may emit; `ESCALATE`/`PARK` are gate states the
+# orchestrator's transition table produces.
+PASS, FAIL, VOID, ESCALATE, PARK = "PASS", "FAIL", "VOID", "ESCALATE", "PARK"
+
+RUBRIC_TOKENS = {PASS, FAIL, VOID}
+GATE_TOKENS = {PASS, FAIL, VOID, ESCALATE, PARK}
 
 # Every cell, keyed to the phrases that make it that cell rather than a
 # lookalike. A cell whose action verb (or whose "no escalation" clause, or its
 # park instruction) is gone is a different rule and must be reported.
 CELLS = {
-    "unanimous-approve": (
-        APPROVE,
-        ["**Every leg `APPROVE` → `APPROVE`.**"],
+    "unanimous-pass": (
+        PASS,
+        ["**Every leg `PASS` → `PASS`.**"],
     ),
     "unanimous-fail": (
         FAIL,
@@ -55,7 +66,12 @@ CELLS = {
     ),
     "fail-majority": (
         FAIL,
-        ["**Any `FAIL` majority → `FAIL`**", "recorded verbatim", "No escalation"],
+        ["**Any `FAIL` majority → `FAIL`**", "strictly more than half of the configured legs",
+         "recorded verbatim", "No escalation"],
+    ),
+    "void-artifact-not-reviewed": (
+        VOID,
+        ["**Any leg `VOID` → `VOID`.**", "never reviewed"],
     ),
     "otherwise-escalate": (
         ESCALATE,
@@ -117,16 +133,22 @@ def decide(legs: int, verdicts: list[str]) -> str:
     `verdicts` are the verdicts of the SURVIVING legs in configuration order. A
     configured leg with no verdict in the list is a failed leg (rule 4), and so
     is an out-of-schema token; both park the gate rather than counting as a vote.
+
+    `VOID` takes precedence over every vote: the legs received the identical
+    packet (rule 1), so a leg that reports the packet incomplete blocks any
+    judgement — the artifact was never reviewed (Hazard 17).
     """
     if legs < 1 or len(verdicts) != legs:
         return PARK
     for verdict in verdicts:
-        if verdict not in (APPROVE, FAIL):
+        if verdict not in RUBRIC_TOKENS:
             return PARK
-    approvals = verdicts.count(APPROVE)
+    if VOID in verdicts:
+        return VOID
+    passes = verdicts.count(PASS)
     failures = verdicts.count(FAIL)
-    if approvals == legs:
-        return APPROVE
+    if passes == legs:
+        return PASS
     if failures == legs:
         return FAIL
     if failures * 2 > legs:          # strict majority of the configured legs
@@ -135,26 +157,32 @@ def decide(legs: int, verdicts: list[str]) -> str:
 
 
 # (legs, surviving verdicts, expected outcome). One leg; odd and even counts;
-# a tie at two and at four legs; a missing leg; an out-of-schema token; and the
-# degenerate zero-leg configuration.
+# a tie at two and at four legs; a missing leg; an out-of-schema token; a VOID
+# leg beside a majority and beside a unanimous set; and the degenerate
+# zero-leg configuration.
 MATRIX = [
-    (1, [APPROVE], APPROVE),
+    (1, [PASS], PASS),
     (1, [FAIL], FAIL),
-    (2, [APPROVE, APPROVE], APPROVE),
+    (1, [VOID], VOID),
+    (2, [PASS, PASS], PASS),
     (2, [FAIL, FAIL], FAIL),
-    (2, [APPROVE, FAIL], ESCALATE),
-    (2, [FAIL, APPROVE], ESCALATE),
-    (3, [APPROVE, APPROVE, APPROVE], APPROVE),
-    (3, [APPROVE, APPROVE, FAIL], ESCALATE),
-    (3, [APPROVE, FAIL, FAIL], FAIL),
+    (2, [PASS, FAIL], ESCALATE),
+    (2, [FAIL, PASS], ESCALATE),
+    (2, [PASS, VOID], VOID),
+    (3, [PASS, PASS, PASS], PASS),
+    (3, [PASS, PASS, FAIL], ESCALATE),
+    (3, [PASS, FAIL, FAIL], FAIL),
     (3, [FAIL, FAIL, FAIL], FAIL),
-    (4, [APPROVE, APPROVE, APPROVE, APPROVE], APPROVE),
-    (4, [APPROVE, APPROVE, APPROVE, FAIL], ESCALATE),
-    (4, [APPROVE, APPROVE, FAIL, FAIL], ESCALATE),
-    (4, [APPROVE, FAIL, FAIL, FAIL], FAIL),
-    (2, [APPROVE], PARK),                       # a configured leg has no verdict
-    (3, [APPROVE, "MAYBE", FAIL], PARK),        # out-of-schema token
-    (0, [], PARK),                              # degenerate configuration
+    (3, [PASS, PASS, VOID], VOID),               # packet defect blocks judgement
+    (3, [FAIL, FAIL, VOID], VOID),               # even a FAIL majority
+    (4, [PASS, PASS, PASS, PASS], PASS),
+    (4, [PASS, PASS, PASS, FAIL], ESCALATE),
+    (4, [PASS, PASS, FAIL, FAIL], ESCALATE),
+    (4, [PASS, FAIL, FAIL, FAIL], FAIL),
+    (2, [PASS], PARK),                           # a configured leg has no verdict
+    (3, [PASS, "MAYBE", FAIL], PARK),            # out-of-schema token
+    (3, [PASS, ESCALATE, FAIL], PARK),           # a gate state is not a leg verdict
+    (0, [], PARK),                               # degenerate configuration
 ]
 
 
@@ -293,11 +321,11 @@ def _inclusive_majority(legs: int, verdicts: list[str]) -> str:
 
 
 def _plurality(legs: int, verdicts: list[str]) -> str:
-    """Mutant: whoever has more votes wins, so a 2-1 APPROVE passes ungated."""
+    """Mutant: whoever has more votes wins, so a 2-1 PASS passes ungated."""
     if legs < 1 or len(verdicts) != legs:
         return PARK
-    if verdicts.count(APPROVE) > verdicts.count(FAIL):
-        return APPROVE
+    if verdicts.count(PASS) > verdicts.count(FAIL):
+        return PASS
     return FAIL
 
 
@@ -309,9 +337,26 @@ def _counts_failed_legs(legs: int, verdicts: list[str]) -> str:
     return decide(legs, padded)
 
 
+def _void_is_a_pass(legs: int, verdicts: list[str]) -> str:
+    """Mutant: an unreviewed artifact is silently counted as reviewed-and-good."""
+    return decide(legs, [PASS if verdict == VOID else verdict for verdict in verdicts])
+
+
+def _void_is_excluded(legs: int, verdicts: list[str]) -> str:
+    """Mutant: the VOID leg is dropped and the quorum runs on the remainder."""
+    return decide(legs, [verdict for verdict in verdicts if verdict != VOID])
+
+
 @pytest.mark.parametrize(
     "mutant",
-    [_hardcoded_leg_count, _inclusive_majority, _plurality, _counts_failed_legs],
+    [
+        _hardcoded_leg_count,
+        _inclusive_majority,
+        _plurality,
+        _counts_failed_legs,
+        _void_is_a_pass,
+        _void_is_excluded,
+    ],
 )
 def test_quorum_matrix_kills_a_mutated_decision_rule(mutant):
     """Mutation control: each defective rule must disagree with the matrix."""
@@ -370,3 +415,241 @@ def test_quorum_matrix_kills_an_unconfigured_addressee_in_an_adopted_tree():
     problems = _addressee_problems(block, adopted=True)
     assert any("raw slot" in problem for problem in problems), problems
     assert _addressee_problems(block, adopted=False) == []
+
+
+# --- I12: one verdict schema, sweepable (R21/R22) ---------------------------
+
+SECTION_START = "### 2.17"
+SECTION_END = "### 2.18"
+VOCAB_START = "**The closed verdict vocabulary.**"
+VOCAB_END = "**The eight provenance invariants.**"
+INVARIANTS_START = "**The eight provenance invariants.**"
+
+RUBRICS = [
+    "roles/plan-reviewer.md",
+    "roles/test-validator.md",
+    "roles/diff-adjudicator.md",
+    "roles/math-reviewer.md",
+    "roles/theorist.md",
+]
+SEAT_DIRS = {
+    "roles/plan-reviewer.md": "workspace/plan-reviewer/",
+    "roles/test-validator.md": "workspace/test-validator/",
+    "roles/diff-adjudicator.md": "workspace/diff-adjudicator/",
+    "roles/math-reviewer.md": "workspace/math-reviewer/",
+    "roles/theorist.md": "workspace/theorist/",
+}
+RETIRED_TOKENS = ["APPROVE", "NEEDS_CLARIFICATION", "INCONCLUSIVE", "HEURISTIC"]
+
+_VERDICT_LINE = re.compile(r"^## Verdict:[ \t]*(.+)$", re.MULTILINE)
+_VOCAB_ROW = re.compile(
+    r"^\|\s*`([A-Z]+)`\s*\|\s*(rubric|orchestrator)\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*$",
+    re.MULTILINE,
+)
+_INVARIANT_ITEM = re.compile(r"^(\d)\.\s+\*\*(.+?)\*\*", re.MULTILINE)
+_INVARIANT_REF = re.compile(r"invariants?\s+(\d+)(?:\s*[-\u2013]\s*(\d+))?", re.IGNORECASE)
+
+
+def _section(text: str, start: str, end: str) -> str:
+    return text[text.index(start):text.index(end, text.index(start))]
+
+
+def _vocab(text: str) -> dict[str, tuple[str, str, str]]:
+    """token -> (emitter, meaning, transition) from the §2.17 vocabulary table."""
+    section = _section(text, VOCAB_START, VOCAB_END)
+    return {
+        m.group(1): (m.group(2), m.group(3).strip(), m.group(4).strip())
+        for m in _VOCAB_ROW.finditer(section)
+    }
+
+
+def _verdict_tokens(rubric_text: str) -> list[str]:
+    """The tokens a rubric's single `## Verdict:` line offers."""
+    lines = _VERDICT_LINE.findall(rubric_text)
+    assert len(lines) == 1, f"expected one '## Verdict:' line, found {len(lines)}"
+    return [token.strip() for token in lines[0].split("|")]
+
+
+def _schema_problems(text: str) -> list[str]:
+    """Every drift the I12 sweep rejects, from one candidate AGENTS.md text."""
+    problems: list[str] = []
+    try:
+        vocab = _vocab(text)
+    except ValueError:
+        return ["the closed verdict vocabulary is absent from §2.17"]
+    expected = {PASS: "rubric", FAIL: "rubric", VOID: "rubric",
+                ESCALATE: "orchestrator", PARK: "orchestrator"}
+    if set(vocab) != set(expected):
+        problems.append(
+            f"vocabulary tokens are {sorted(vocab)}, expected {sorted(expected)}"
+        )
+    for token, (emitter, _meaning, transition) in vocab.items():
+        if expected.get(token) and emitter != expected[token]:
+            problems.append(f"{token} is emitted by {emitter}, expected {expected[token]}")
+        if not transition:
+            problems.append(f"{token} has no transition")
+    # Every gate state the transition table can produce must be listed, and no
+    # listed rubric token may be missing from the rubric files (checked below by
+    # the caller's file reads). The cells here are the transition table.
+    outcomes = {outcome for outcome, _phrases in CELLS.values()} | {PARK_CELL[0]}
+    if outcomes != set(expected):
+        problems.append(
+            f"the transition table produces {sorted(outcomes)}, the vocabulary lists "
+            f"{sorted(expected)}"
+        )
+    return problems
+
+
+def _destination_problems(docs: dict[str, str]) -> list[str]:
+    """One canonical destination per gate mode, single writer (R27)."""
+    problems: list[str] = []
+    for name, text in docs.items():
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if "_shared/verdicts" in line:
+                problems.append(
+                    f"{name}:{lineno}: names the retired shared verdict directory "
+                    "`workspace/_shared/verdicts` — verdicts live under `workspace/<seat>/`"
+                )
+            if "verdict" in line.lower() and "_shared/reports" in line:
+                problems.append(
+                    f"{name}:{lineno}: files a verdict under `workspace/_shared/reports/` "
+                    "— the seat directory is the only destination"
+                )
+    for rubric, seat_dir in SEAT_DIRS.items():
+        text = docs.get(rubric)
+        if text is not None and seat_dir not in text:
+            problems.append(f"{rubric}: does not name its canonical destination {seat_dir}")
+    return problems
+
+
+def _protocol_docs(root: Path) -> dict[str, str]:
+    """Every protocol document at ROOT — never one under the layer (§2.0).
+
+    The layer's own channel headers are read by `_layer_docs`, only when the
+    layer exists: a root test may not depend on it (the deletion invariant), so
+    the layer half skips with the layer instead of failing.
+    """
+    paths = [root / "AGENTS.md", root / "README.md", root / "gates" / "GATE_MANIFEST.md"]
+    paths += sorted((root / "roles").glob("*.md"))
+    return {
+        str(path.relative_to(root)): path.read_text(encoding="utf-8")
+        for path in paths if path.is_file()
+    }
+
+
+def _layer_docs(layer: Path) -> dict[str, str]:
+    """The layer's channel headers, keyed by their path under the layer."""
+    return {
+        str(path.relative_to(layer)): path.read_text(encoding="utf-8")
+        for path in sorted(layer.glob("**/*.md")) if path.is_file()
+    }
+
+
+def test_the_verdict_vocabulary_is_closed():
+    """B5.1/B5.2: one token set, every token emitted where it says, every
+    token with a transition, and the transition table produces exactly it."""
+    assert _schema_problems(AGENTS.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("rubric", RUBRICS)
+def test_every_rubric_emits_exactly_the_rubric_tokens(rubric):
+    """B5.1: each rubric's output line is the closed rubric set, no extras."""
+    text = (ROOT / rubric).read_text(encoding="utf-8")
+    assert set(_verdict_tokens(text)) == RUBRIC_TOKENS, rubric
+
+
+@pytest.mark.parametrize("rubric", RUBRICS)
+def test_no_rubric_emits_a_gate_state_or_a_retired_token(rubric):
+    """B5.2: ESCALATE/PARK are transition-only, and the retired words are gone."""
+    tokens = set(_verdict_tokens((ROOT / rubric).read_text(encoding="utf-8")))
+    assert not tokens & {ESCALATE, PARK}, rubric
+    for retired in RETIRED_TOKENS:
+        assert retired not in tokens, f"{rubric} still emits the retired token {retired}"
+
+
+def test_verdicts_have_exactly_one_destination():
+    """B5.5: one destination per gate mode, one writer (the orchestrator).
+
+    The root documents are always scanned. The layer's channel headers are
+    scanned only while the layer exists — a permanent test may not depend on the
+    layer (§2.0), so the deletion experiment skips that half rather than fail.
+    """
+    docs = _protocol_docs(ROOT)
+    layer = ROOT / om.WORKSPACE_ROOT
+    if layer.is_dir():
+        docs.update(_layer_docs(layer))
+    assert _destination_problems(docs) == []
+
+
+def test_the_eight_invariants_are_numbered_and_referenced():
+    """B5.3: the eight invariants exist as numbered items and every reference
+    to `invariant N` resolves to one of them."""
+    agents = AGENTS.read_text(encoding="utf-8")
+    section = _section(agents, INVARIANTS_START, SECTION_END)
+    numbers = sorted({int(m.group(1)) for m in _INVARIANT_ITEM.finditer(section)})
+    assert numbers == list(range(1, 9)), f"numbered invariants found: {numbers}"
+
+    texts = {"AGENTS.md": agents}
+    texts.update(
+        {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / "roles").glob("*.md"))}
+    )
+    unresolved: list[str] = []
+    for name, text in texts.items():
+        for match in _INVARIANT_REF.finditer(text):
+            low = int(match.group(1))
+            high = int(match.group(2)) if match.group(2) else low
+            if not (1 <= low <= high <= 8):
+                unresolved.append(f"{name}: {match.group(0)!r}")
+    assert unresolved == [], unresolved
+
+
+# --- mutation controls for I12 -------------------------------------------------
+
+
+def test_schema_sweep_kills_a_drifted_rubric():
+    """Mutation: a rubric that emits a token the table does not list."""
+    text = (ROOT / "roles/plan-reviewer.md").read_text(encoding="utf-8")
+    drifted = text.replace("## Verdict: PASS | FAIL | VOID", "## Verdict: PASS | FAIL | APPROVE")
+    assert drifted != text
+    assert set(_verdict_tokens(drifted)) != RUBRIC_TOKENS
+
+
+def test_schema_sweep_kills_an_unlisted_vocabulary_token():
+    """Mutation: a token added to the table with no cell must be reported."""
+    agents = AGENTS.read_text(encoding="utf-8")
+    section = _section(agents, VOCAB_START, VOCAB_END)
+    injected = section + "| `MIXED` | rubric | a token nobody defined | nowhere |\n\n"
+    mutated = agents.replace(section, injected)
+    assert "`MIXED`" in mutated
+    assert _schema_problems(mutated) != []
+
+
+def test_schema_sweep_kills_a_deleted_transition():
+    """Mutation: dropping a row removes a transition and must be reported."""
+    agents = AGENTS.read_text(encoding="utf-8")
+    section = _section(agents, VOCAB_START, VOCAB_END)
+    lines = [line for line in section.splitlines(keepends=True)
+             if not line.startswith("| `PARK`")]
+    mutated = agents.replace(section, "".join(lines))
+    assert "| `PARK`" not in mutated
+    assert _schema_problems(mutated) != []
+
+
+def test_destination_sweep_kills_a_shared_verdict_path():
+    """Mutation: re-introducing a shared verdict destination must go red."""
+    docs = _protocol_docs(ROOT)
+    injected = dict(docs)
+    injected["AGENTS.md"] += "\nFull verdicts live in `workspace/_shared/verdicts/`.\n"
+    assert _destination_problems(injected) != []
+
+
+def test_invariant_check_kills_an_unresolved_reference():
+    """Mutation: a reference past the eighth invariant must be reported."""
+    agents = AGENTS.read_text(encoding="utf-8") + "\nSee §2.17 invariant 9.\n"
+    refs = [m.group(0) for m in _INVARIANT_REF.finditer(agents)]
+    assert "invariant 9" in refs
+    unresolved = [
+        ref for ref in refs
+        if not (1 <= int(_INVARIANT_REF.match(ref).group(1)) <= 8)
+    ]
+    assert unresolved == ["invariant 9"]

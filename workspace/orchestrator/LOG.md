@@ -13,11 +13,11 @@
 ```markdown
 ## YYYY-MM-DD — Round {{N}} / Milestone {{m}} — {{status}}
 
-- **Plan review:** {{PASS | FAIL}} (`workspace/_shared/reports/{{file}}`)
-- **Frozen gate:** `gates/R{{N}}/m{{m}}/test_gate.py` — validator {{PASS | FAIL}}
+- **Plan review:** {{PASS | FAIL | VOID}} (`workspace/plan-reviewer/{{file}}`)
+- **Frozen gate:** `gates/R{{N}}/m{{m}}/test_gate.py` — validator {{PASS | FAIL | VOID}}
 - **Worker patch & suite:** `bin/tw-suite` {{count}} passed
-- **Diff adjudication:** {{PASS | FAIL}} (`workspace/_shared/reports/{{file}}`)
-- **Math review (if applicable):** {{PASS | FAIL | N/A}}
+- **Diff adjudication:** {{PASS | FAIL | VOID}} (`workspace/diff-adjudicator/{{file}}`)
+- **Math review (if applicable):** {{PASS | FAIL | VOID | N/A}} (`workspace/math-reviewer/{{file}}`)
 - **Commit:** `{{hash}}`
 - **Next action:** {{next milestone | escalate to planner | round closed}}
 

@@ -261,7 +261,9 @@ tree rather than trusting any table.
   rather than the artifact, the artifact was never reviewed. Record the verdict
   as **`VOID`**, distinct from `FAIL`, or the record implies the artifact was
   worse than it was. A gate packet carries the **artifact**, not a description of
-  it.
+  it. **Correction ({{DATE}}):** `VOID` is a verdict token in the closed
+  vocabulary (§2.17); a `VOID` gate records no judgement and is re-dispatched
+  with a complete packet.
 
 <!-- Append project-specific hazards below (file:line, failure, fix, lesson). -->
 
@@ -361,7 +363,7 @@ Rules for all agents:
    | `workspace/orchestrator/payload/` | `orchestrator` | Write-once delegation-payload archive (§2.15a), one file per generation | append-only, never compacted |
    | `workspace/_archive/` | `owner` | Dated archival records of retired seats | append-only, never compacted |
    | `workspace/theorist/` | `theorist` | Derivations, drafts, cross-model reviews (optional) | append by convention, not guarded |
-   | `workspace/_shared/` | `SHARED` | Dated reports (`reports/`) & verbatim verdicts (`verdicts/`) | append by convention, not guarded |
+   | `workspace/_shared/` | `SHARED` | Dated cross-role reports (`reports/`); a verdict lives in its seat directory, never here (§2.17) | append by convention, not guarded |
 
    The **Guard** column is the whole of the append-only claim: a row marked
    `append-only` is enforced as an unchanged byte prefix at the commit boundary
@@ -554,6 +556,22 @@ placeholders (§2.8).
 - **Step 0 (fail-closed).** A delegated session's first action is to read and
   verify its live copy. Absent, expired, mismatched session or generation, or
   already `consumed` ⇒ **STOP and report — never improvise scope.**
+- **Two hooks, both mandatory.** The live helper alone is never sufficient: it is
+  a root tool, and a root tool may not read `workspace/` (§2.0), so only the
+  layer-side check can compare the live copy with its archive.
+  - **Before dispatch — the dispatcher.**
+    `python3 workspace/orchestrator/check_archive_payload.py check --agent-id <id> --session <session> --generation <N> --repo .`
+    must exit `0`, and the exact command and its exit status are recorded in
+    `workspace/orchestrator/LOG.md` before the delegation is issued. A missing
+    record or a non-zero exit ⇒ **no dispatch**.
+  - **At step 0 — the delegate.** Both
+    `python3 tools/payload_helper.py verify --agent-id <id> --session <session> --generation <N>`
+    and
+    `python3 workspace/orchestrator/check_archive_payload.py check --agent-id <id> --session <session> --generation <N> --repo .`
+    must exit `0` before any task work. Either one non-zero ⇒ **STOP and
+    report**.
+  The dispatch hook catches a live copy that was never archived; the step-0 hook
+  catches a live copy edited after archiving. Neither is optional.
 - **Disagreement (fail-closed).** If the live copy and its archived counterpart
   differ at all, the delegation is **parked** and a **new generation** is
   required. There is **no repair mode**: an archive is never edited to match a
@@ -613,17 +631,65 @@ conversation history, zero file/shell tools):
 
 1. **Packaged input only:** The orchestrator assembles a self-contained payload
    (e.g., spec excerpt, frozen gate source, candidate unified diff via
-   `bin/tw-review-diff`, or derivation text + empirical table).
-2. **Structured verdict output:** The call returns a strict verdict (`PASS`,
-   `FAIL`, or `NEEDS_CLARIFICATION` / `HEURISTIC` where applicable) with
-   line-referenced findings and zero prose filler.
-3. **Zero direct writes:** Direct-call seats never touch the repository; the
-   orchestrator lands verbatim verdict artifacts under `workspace/<seat>/`
-   (`workspace/plan-reviewer/`, `workspace/test-validator/`,
-   `workspace/diff-adjudicator/`, `workspace/math-reviewer/`) and appends index
-   entries to `workspace/orchestrator/REVIEW_LOG.md`.
-4. **Fail-closed on ambiguity:** Missing provenance, truncated diffs, or
-   unverifiable claims return `FAIL` (never an optimistic `PASS`).
+   `bin/tw-review-diff`, or derivation text + empirical table). The artifact
+   travels in the packet; a description of it never substitutes for it.
+2. **Structured verdict output:** The call returns exactly one token from the
+   closed verdict vocabulary below, with line-referenced findings and zero prose
+   filler.
+3. **Zero direct writes:** Direct-call seats never touch the repository. The
+   orchestrator is the single writer: it lands each verbatim verdict artifact
+   under `workspace/<seat>/` — `workspace/plan-reviewer/`,
+   `workspace/test-validator/`, `workspace/diff-adjudicator/`,
+   `workspace/math-reviewer/`, `workspace/theorist/` — which is a gate mode's
+   **only** destination, and appends the index entry to
+   `workspace/orchestrator/REVIEW_LOG.md`.
+4. **Fail-closed ingestion:** A packet that is missing provenance, truncated, or
+   otherwise incomplete is never judged: the call returns `VOID` (§2.4,
+   Hazard 17). Unverifiable claims by a reviewed artifact return `FAIL`. Neither
+   is ever an optimistic `PASS`.
+
+**The closed verdict vocabulary.** One token set, single-sourced here and
+emitted identically by every rubric, every transition and every log format. The
+`emitted by` column is the whole of the rule: a `rubric` token is a verdict a
+gate call may return; an `orchestrator` token is a gate state the transition
+table produces and **no rubric may emit**.
+
+| token | emitted by | meaning | transition |
+|---|---|---|---|
+| `PASS` | rubric | the artifact was reviewed and satisfies the rubric | success — the gate passes |
+| `FAIL` | rubric | the artifact was reviewed and does not satisfy the rubric | block — the gate fails, findings returned to the author |
+| `VOID` | rubric | the artifact was **never reviewed**: the packet is incomplete (§2.4, Hazard 17) | no judgement — the gate is `VOID` and a complete packet is dispatched |
+| `ESCALATE` | orchestrator | the legs agree on neither `PASS` nor `FAIL` (quorum rule 3) | the gate parks, escalated to `{{ESCALATION_ADDRESSEE}}` with every verdict |
+| `PARK` | orchestrator | a leg failed to return a valid capture (quorum rule 4) | the gate parks; only the failed legs re-run under a new owner word (rule 5) |
+
+Every rubric emits exactly `PASS | FAIL | VOID`. No rubric emits a gate state,
+and no other word is a verdict: a response carrying one is out-of-schema and
+its leg is failed (invariant 8). The gate outcome is one of these five tokens
+and nothing else.
+
+**The eight provenance invariants.** Every direct call — and, for a multi-leg
+seat, every leg — satisfies all eight. They are numbered because other rules
+reference them by number.
+
+1. **Single shot.** One request per triggering artifact: no retry loop, no
+   stream, no tools, no session, and no second request for the same artifact
+   without a new owner word.
+2. **Pinned input digest.** The SHA-256 of the exact bytes sent is recorded
+   before the call, and the verdict is bound to it.
+3. **Write-once capture.** The raw response is saved verbatim to a new file
+   created exclusively; no earlier capture is overwritten or appended to.
+4. **Capture naming and metadata.** Each capture is named
+   `<date>-<slug>-<leg>.<ext>` and records the provider, the model id as echoed
+   by the response (a mismatch is a failed call), the request parameters, the
+   input digest, and the capture path.
+5. **Usage record.** The response's input/output token usage is recorded; a
+   response with no usage record is a failed call.
+6. **Verbatim verdict.** The full returned content is landed; an index line
+   points at it and never paraphrases it.
+7. **No reuse across digests.** A verdict is bound to one input digest; a
+   changed artifact requires a new call, never a reused verdict.
+8. **Fail-closed ingestion.** A missing, non-JSON, truncated, or out-of-schema
+   response — or a finding with no witness — fails the leg and parks the gate.
 
 **Multi-leg gate discipline.** A host may let a gate seat be served by more than
 one model. A seat configured that way has **N legs**; **nothing in this protocol
@@ -635,33 +701,46 @@ default shape, and its quorum degenerates to that leg's verdict. The rules:
    input digest, the same rubric, and the same acceptance criteria. No leg gets a
    narrower scope, a lighter rubric, an artifact subset, or a different question.
 2. **Independent single-shot legs.** Each leg is its **own** single-shot call, so
-   invariants 1–8 apply **per leg**: its own capture file, its own metadata
-   record, its own usage record, and invariant 1 kept per leg — each leg receives
-   exactly one request for the artifact, and the legs are not retries of one
-   another.
+   the eight provenance invariants apply **per leg**: its own capture file, its
+   own metadata record, its own usage record, and invariant 1 kept per leg — each
+   leg receives exactly one request for the artifact, and the legs are not
+   retries of one another.
 3. **Quorum — unanimous to pass, majority to block.**
-   - **Every leg `APPROVE` → `APPROVE`.**
+   - **Every leg `PASS` → `PASS`.**
    - **Every leg `FAIL` → `FAIL`.**
-   - **Any `FAIL` majority → `FAIL`**, with each dissenting `APPROVE` verdict
-     recorded verbatim. No escalation.
-   - **Otherwise** — an `APPROVE` majority that is not unanimous, or no majority
-     at all — **escalate to `{{ESCALATION_ADDRESSEE}}`** with every leg's
+   - **Any leg `VOID` → `VOID`.** Every leg received the identical packet
+     (rule 1), so a packet defect is common to every leg: the artifact was
+     **never reviewed**, and nothing is judged. `VOID` takes precedence over
+     every vote.
+   - **Any `FAIL` majority → `FAIL`**, where a majority is strictly more than
+     half of the configured legs, with each dissenting `PASS` verdict recorded
+     verbatim. No escalation.
+   - **Otherwise** — a `PASS` majority that is not unanimous, or no majority at
+     all — **escalate to `{{ESCALATION_ADDRESSEE}}`** with every leg's
      verdict, and **park the gate until that ruling**. Nothing is auto-resolved,
      and **no extra leg and no extra model is added.**
-   The asymmetry is one fact: **an `APPROVE` requires every leg; a `FAIL`
+   The asymmetry is one fact: **a `PASS` requires every leg; a `FAIL`
    requires a majority.** It is stated as a rule — no cost, effort, token or
    budget rationale belongs in it.
-4. **A failed leg parks the gate.** A transport failure, a truncation, a missing
-   usage record, a model-echo mismatch, or an out-of-schema verdict parks the
-   gate (§2.17 invariant 8). The quorum is applied only to the **surviving**
-   legs; a failed leg is never counted as either verdict.
+4. **A failed leg parks the gate.** The quorum is evaluated only on a **complete
+   set** of valid captures, one per configured leg. A missing capture, a
+   transport failure, a truncation, a missing usage record, a model-echo
+   mismatch, or an out-of-schema verdict **parks** the gate: no partial quorum is
+   applied to the legs that did survive, and a failed leg is never counted as
+   either verdict.
 5. **Recovery re-runs only the failed legs.** A failed leg is re-run only under a
    **new owner word**, on the **same pinned digest**: surviving legs' verdicts
-   are reused, because a verdict binds to its input digest and not to the call
-   that produced it. If the digest has changed, **every** leg re-runs. A re-run
-   goes to the **same** model the leg it replaces used — never a different one.
-   Each re-run is a new call: its capture name gains a `-rerun<N>` suffix before
-   the extension, and no earlier capture is overwritten or appended to.
+   are reused, because a verdict binds to its input digest (invariant 7) and not
+   to the call that produced it. If the digest has changed, **every** leg
+   re-runs. A re-run goes to the **same** model the leg it replaces used — never
+   a different one. Each re-run is a new call: its capture name gains a
+   `-rerun<N>` suffix before the extension, where N counts **per leg**, starting
+   at 1 for that leg's first re-run and ascending; no name is reused and no
+   earlier capture is overwritten or appended to. If that model has been
+   withdrawn and the same-model re-run is impossible, the seat is **re-pinned**:
+   every leg re-runs on the new model set against the same pinned digest, and
+   only the `owner` authorises a re-pin. A re-pin is a roster decision, never an
+   orchestrator workaround.
 
 ### 2.18 Optional Plug-In Research Modules (R1–R4)
 
@@ -681,8 +760,9 @@ orthogonal modules:
 - **Module R3 — Cross-Model Adversarial Review:** Pair two distinct model
   families for theoretical or empirical claims — one authors derivations and
   hypotheses, the second audits every theorem, boundary condition, and
-  prediction with per-claim `PASS / FAIL / HEURISTIC` verdicts and numerical
-  falsification scripts.
+  prediction with per-claim `PROVEN / FALSIFIED / APPROXIMATE` labels and
+  numerical falsification scripts. (The labels describe each claim's evidential
+  status; a gate verdict is `PASS | FAIL | VOID`, §2.17.)
 - **Module R4 — Machine-Checked Formal Proof Gate:** For core algebraic
   identities, bounds, or invariances, require a machine-checked proof under
   `workspace/planner/formal/` (or project proof tree) verified to compile with

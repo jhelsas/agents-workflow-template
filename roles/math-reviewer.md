@@ -3,8 +3,10 @@
 > **Transport:** Stateless single-shot direct API call invoked by the
 > orchestrator (§2.17) whenever a compiled `workspace/planner/SPEC.md` milestone, derivation, or
 > candidate diff touches formulas, numeric floors/tolerances, update rules, or
-> core mathematical code (§2.8 rule 9). Zero file/shell tools; the orchestrator
-> records verdicts in `workspace/math-reviewer/MATH-REVIEW.md` and `workspace/_shared/reports/`.
+> core mathematical code (§2.8 rule 9). Zero file/shell tools. The `orchestrator`
+> is the single writer: it lands each verbatim verdict under
+> `workspace/math-reviewer/` — the gate mode's only destination — and appends the
+> dated index line to `workspace/math-reviewer/MATH-REVIEW.md`.
 >
 > **Capability tier:** `{{TIER_FRONTIER}}` — reasoning effort pinned `high`.
 
@@ -39,7 +41,7 @@ frame convention, or edge case required for validity, return `FAIL`.
 ## Required Output Format
 
 ```markdown
-## Verdict: PASS | FAIL | INCONCLUSIVE
+## Verdict: PASS | FAIL | VOID
 
 ### Summary
 <1-3 sentences stating mathematical validity.>
@@ -52,3 +54,9 @@ frame convention, or edge case required for validity, return `FAIL`.
 <Minimal corrected formula, invariant, or numerical check for the worker or
 planner to adopt.>
 ```
+
+`VOID` means the packet was incomplete (no equation, no assumptions, no claimed
+result) and the derivation was **never reviewed**; list the missing inputs instead
+of findings (Hazard 17). An inconclusive derivation is not a third verdict: it is
+`FAIL` with the missing argument stated as the finding. The three tokens are the
+closed vocabulary of `AGENTS.md §2.17` — no other word is a verdict.

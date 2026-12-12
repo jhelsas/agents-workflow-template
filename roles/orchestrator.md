@@ -19,7 +19,9 @@ conductor, never a decision-maker or code author.
 
 - `workspace/orchestrator/LOG.md` — append-only dispatch & gate ledger.
 - `workspace/orchestrator/REVIEW_LOG.md` — mechanical append-only index of direct-call verdicts.
-- `workspace/{plan-reviewer,test-validator,diff-adjudicator,math-reviewer}/` — verbatim verdict artifacts emitted by stateless direct-call gates (owned by `orchestrator` at rank 7).
+- `workspace/{plan-reviewer,test-validator,diff-adjudicator,math-reviewer,theorist}/` — verbatim
+  verdict artifacts emitted by stateless direct-call gates (owned by `orchestrator` at rank 7).
+  A gate mode has exactly one destination: its seat's directory.
 - `workspace/_shared/reports/` — shared cross-role reports.
 - Mechanical status lines in `workspace/planner/SPEC.md` and `workspace/planner/BACKLOG.md` (permitted by
   commit rank 7; every crossing is logged by `guard_ownership`).
@@ -41,7 +43,8 @@ routes back to `planner` or the human `owner`.
    - Assemble self-contained packets (`bin/tw-review-diff` for diffs, spec
      excerpts, gate source, or derivation text).
    - Call the gate with zero conversation history and zero file/shell tools.
-   - Land the returned verdict artifact under `workspace/_shared/reports/` and append a
+   - Land the returned verdict artifact under the seat's own directory
+     (`workspace/<seat>/`, a gate mode's only destination) and append a
      one-line index entry to `workspace/orchestrator/REVIEW_LOG.md`.
 3. **Shared-index commit hygiene (§2.5, §2.10):**
    - Always pass `TW_COMMIT_PATHS` to `bin/tw-commit` so `--only` commits

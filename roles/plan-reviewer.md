@@ -31,7 +31,7 @@
 ## Required Output Format
 
 ```markdown
-## Verdict: PASS | FAIL
+## Verdict: PASS | FAIL | VOID
 
 ### Summary
 <1-3 sentences stating whether the compiled round is ready for test creation.>
@@ -39,3 +39,7 @@
 ### Findings
 - [BLOCKING | ADVISORY] `<milestone / task>` — <concrete gap and required fix>
 ```
+
+`VOID` means the packet was incomplete and the round was **never reviewed**; list
+the missing inputs instead of findings on the round (Hazard 17). The three tokens
+are the closed vocabulary of `AGENTS.md §2.17` — no other word is a verdict.

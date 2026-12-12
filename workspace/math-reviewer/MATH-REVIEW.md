@@ -1,9 +1,9 @@
 # MATH-REVIEW — Formal Math Gate Ledger (Optional)
 
-> **Append-only contract.** Owned by `math-reviewer` (`tools/ownership_map.py`;
-> in stateless direct-call mode per `AGENTS.md §2.17`, the `orchestrator`
-> appends verdicts at rank 7). Earlier entries are never edited or deleted;
-> corrections append as new dated sections.
+> **Append-only contract.** Owned by `orchestrator` (`tools/ownership_map.py`):
+> in stateless direct-call mode (§2.17) it is the single writer of this ledger
+> and lands each verdict under `workspace/math-reviewer/`. Earlier entries are
+> never edited or deleted; corrections append as new dated sections.
 >
 > **Routing (`AGENTS.md §2.8 rule 9`):** Any role that spots a mathematical
 > doubt logs a one-line pointer in its own channel. The `orchestrator` packages
@@ -16,7 +16,7 @@
 ## Entry Format
 
 ```markdown
-## YYYY-MM-DD — Math Reviewer: {{item}} — {{PASS | FAIL | INCONCLUSIVE}}
+## YYYY-MM-DD — Math Reviewer: {{item}} — {{PASS | FAIL | VOID}}
 
 - **Target:** {{SPEC milestone / derivation / candidate diff}}
 - **Assumptions checked:** {{domain, coordinate frame, conventions, edge cases}}
