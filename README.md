@@ -46,18 +46,18 @@ reusing it** — "preserved read-only" is a protocol rule, not a lock
 | **orchestrator** | `{{TIER_MID}}` | `workspace/orchestrator/` | Runs the round loop, invokes direct-call gates, lands mechanical log/status updates | Invents scope, edits production code |
 | **planner** | `{{TIER_FRONTIER}}` | `workspace/planner/` | Compiles `SPEC.md`, owns `STATE.md`/`BACKLOG.md`, terminates after compile | Executes milestones, chats |
 | **test-creator** | `{{TIER_STRONG}}` | `workspace/test-creator/` | Authors frozen acceptance gates under `gates/` before worker runs | Edits production code |
-| **worker** | `{{TIER_FAST}}` | `workspace/worker/` | Executes the Part 1 TDD loop against frozen gates, runs experiments | Compiles specs, edits `workspace/test-creator/` |
+| **worker** | `{{TIER_FAST}}` | `workspace/worker/` | Executes the Part 1 TDD loop against frozen gates, runs experiments | Compiles specs, edits `gates/` (the frozen tree) |
 | **theorist** *(opt.)* | `{{TIER_FRONTIER}}` | `workspace/theorist/` | Derivations, paper-ready analysis, Mode 1 interpretation gate; up to three independent instances | Bypasses frozen gates or specs |
 
 ### Stateless Direct-Call Gates (`AGENTS.md §2.17`)
 
 | Gate | Tier | Input Packet | Output |
 |---|---|---|---|
-| **plan-reviewer** | `{{TIER_STRONG}}` | Compiled `SPEC.md` round + `STATE.md` | `PASS` / `FAIL` on completeness, controls, hazards |
-| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `gates/` | `PASS` / `FAIL` on killability & baseline behavior |
-| **diff-adjudicator** | `{{TIER_STRONG}}` | Candidate diff (`bin/tw-review-diff`) + criteria + test log | `PASS` / `FAIL` before commit |
-| **math-reviewer** *(opt.)* | `{{TIER_FRONTIER}}` | Formulas, tolerances, or core-math diff | `PASS` / `FAIL` on mathematical validity |
-| **theorist** *(gate mode, opt.)* | `{{TIER_FRONTIER}}` | Empirical tables + hypothesis predictions | `PASS` / `FAIL` / `HEURISTIC` interpretation check |
+| **plan-reviewer** | `{{TIER_STRONG}}` | Compiled `SPEC.md` round + `STATE.md` + prior findings | `PASS` / `FAIL` / `VOID` on completeness, controls, hazards |
+| **test-validator** | `{{TIER_MID}}` | Spec criteria + new gate under `gates/` | `PASS` / `FAIL` / `VOID` on killability & baseline behavior |
+| **diff-adjudicator** | `{{TIER_STRONG}}` | The `bin/tw-review-diff` packet: patch + criteria + gate evidence + test log | `PASS` / `FAIL` / `VOID` before commit |
+| **math-reviewer** *(opt.)* | `{{TIER_FRONTIER}}` | Formulas, tolerances, or core-math diff | `PASS` / `FAIL` / `VOID` on mathematical validity |
+| **theorist** *(gate mode, opt.)* | `{{TIER_FRONTIER}}` | Empirical tables + hypothesis predictions | `PASS` / `FAIL` / `VOID` interpretation check |
 
 ### Gate-Before-Commit Loop
 
@@ -65,12 +65,18 @@ reusing it** — "preserved read-only" is a protocol rule, not a lock
 Owner goals
   → Planner compiles workspace/planner/SPEC.md
   → Plan Reviewer [direct-call PASS]
-  → Test Creator writes frozen gate in gates/ + GATE_MANIFEST.md
+  → Planner commits the plan
+  → Test Creator authors the gate + a draft record row
   → Test Validator [direct-call PASS]
-  → Worker implements against frozen gate + passes bin/tw-suite
+  → Test Creator appends the completed row (hash of the validated bytes) and commits gates/
+  → Worker implements against the frozen gate; bin/tw-gates (declared class) + bin/tw-suite
   → Diff Adjudicator (+ Math Reviewer if math diff) [direct-call PASS]
-  → Guarded commit via bin/tw-commit (TW_COMMIT_PATHS + --only)
+  → Worker commits the milestone via bin/tw-commit (TW_COMMIT_PATHS + --only)
 ```
+
+Each of those four artifacts has one author, one committer and one landing point
+(`AGENTS.md §2.16`). The review always precedes the landing; a commit is never
+made ahead of its verdict.
 
 ---
 

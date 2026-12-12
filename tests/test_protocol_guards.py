@@ -12,6 +12,7 @@ import ast
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1709,3 +1710,342 @@ def test_permanent_suite_survives_deleting_the_coordination_layer(tmp_path):
         "(§2.0 detachability):\n" + out[-4000:]
     )
     assert " failed" not in out, out[-2000:]
+
+
+# --- B6: the packet contract, the gate record, and who commits what --------
+#
+# Instruments: I13 (packets, gate records, contract hooks) and I5's
+# chain-consistency rule. Every pin below names the mutation that must turn it
+# red. The packet contract has ONE authoritative record — the Markdown gate
+# record under `gates/` — and ONE documented conversion step, which these tests
+# execute from that record's own bytes so the instruction an adopter follows and
+# the thing the suite exercises cannot drift apart.
+
+GATE_RECORD = REPO / "gates" / "GATE_MANIFEST.md"
+CONVERTER_FENCE = "bash gate-record-to-packet-manifest"
+
+GOOD_RUN = "bin/tw-gates --expect-class"
+GOOD_BASE = "abc1234"
+
+
+def _conversion_step() -> str:
+    """The documented conversion step, read from its single home."""
+    text = GATE_RECORD.read_text(encoding="utf-8")
+    m = re.search(r"```" + re.escape(CONVERTER_FENCE) + r"\n(.*?)\n```", text,
+                  re.S)
+    assert m, f"no documented '{CONVERTER_FENCE}' block in {GATE_RECORD}"
+    return m.group(1)
+
+
+def _record_header() -> list:
+    """The shipped record's header row and separator (one schema source)."""
+    lines = GATE_RECORD.read_text(encoding="utf-8").splitlines()
+    for i, ln in enumerate(lines):
+        if ln.lstrip().startswith("|") and "Path" in ln and "SHA-256" in ln:
+            return [ln, lines[i + 1]]
+    raise AssertionError("the gate record declares no column header")
+
+
+def _record_row(path: str, kind: str, run: str, base: str, sha: str,
+                verdict: str = "PASS", round_: str = "R01 / m001") -> str:
+    """One row in the SHIPPED column order, so a reorder cannot hide.
+
+    The cells are placed by column *name*, exactly as an author fills them in:
+    a fixture written positionally would keep passing after the record's columns
+    were reordered, which is the drift this pin exists to catch.
+    """
+    values = {"Round / Milestone": round_, "Path": path, "Kind": kind,
+              "Run command": run, "Base revision": base, "SHA-256": sha,
+              "Validator verdict": verdict}
+    header = [c.strip().strip("`")
+              for c in _record_header()[0].strip().strip("|").split("|")]
+    missing = [name for name in values if name not in header]
+    assert not missing, f"the record is missing column(s): {missing}"
+    return "| " + " | ".join(f"`{values[name]}`" for name in header) + " |"
+
+
+def _record_repo(root: Path, rows: list, gates: dict) -> Path:
+    """A throwaway tree carrying the SHIPPED record schema and given rows."""
+    (root / "gates").mkdir(parents=True, exist_ok=True)
+    (root / "gates" / "GATE_MANIFEST.md").write_text(
+        "\n".join(["# Gate Manifest", ""] + _record_header() + rows) + "\n")
+    for rel, body in gates.items():
+        f = root / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(body)
+    return root
+
+
+def _convert(repo: Path):
+    """Run the documented conversion step verbatim, in the given tree."""
+    return subprocess.run(["bash", "-c", _conversion_step()],
+                          capture_output=True, text=True, cwd=str(repo))
+
+
+def _sha_of(repo: Path, rel: str) -> str:
+    return hashlib.sha256((repo / rel).read_bytes()).hexdigest()
+
+
+def _packet(fix: Path, *args: str):
+    return subprocess.run([str(fix / "bin" / "tw-review-diff"), *args],
+                          capture_output=True, text=True, cwd=str(fix))
+
+
+def _two_commit_fixture(tmp_path: Path) -> Path:
+    fix = _mk_wrapper_fixture(tmp_path / "repo")
+    _commit(fix, "README.md", "one\n", "seed")
+    _commit(fix, "README.md", "two\n", "second")
+    return fix
+
+
+def test_review_diff_packet_includes_untracked_content(tmp_path):
+    """B6.1 / R33 / P15: a new untracked file appears in the packet.
+
+    Kill test: drop the untracked section from `bin/tw-review-diff` -> the
+    token is absent and this pin goes red (P15 reproduces: 0 hits).
+    """
+    fix = _two_commit_fixture(tmp_path)
+    (fix / "new_mod.py").write_text("UNTRACKED_TOKEN_9f3 = 1\n")
+    p = _packet(fix, "HEAD~1")
+    assert p.returncode == 0, p.stderr
+    assert "UNTRACKED_TOKEN_9f3" in p.stdout, p.stdout
+    assert "## untracked" in p.stdout, p.stdout
+
+
+def test_review_diff_packet_red_missing_criteria_source(tmp_path):
+    """B6.1 / R33 / P15: a named criteria file that does not exist exits 2.
+
+    Kill test: restore the silent `[ -f "$CRIT" ]` skip -> the packet is
+    emitted without its criteria and this pin goes red.
+    """
+    fix = _two_commit_fixture(tmp_path)
+    p = _packet(fix, "HEAD~1", "absent_criteria.md")
+    assert p.returncode == 2, p.stdout + p.stderr
+    assert "absent_criteria.md" in p.stderr, p.stderr
+
+
+def test_review_diff_packet_states_what_the_validator_checks(tmp_path):
+    """B6.1 / R33: the packet states the validator's scope, and the scope is exact.
+
+    The claim is a limit, not a strength: the guard checks the two header
+    markers and sniffs no content. A packet carrying the markers and no diff
+    body therefore passes. That is the documented behaviour and it must not
+    drift into an implied content review (Hazard 15: a claim the mechanism does
+    not back is worse than a stated limit).
+    """
+    fix = _two_commit_fixture(tmp_path)
+    p = _packet(fix, "HEAD~1")
+    assert p.returncode == 0, p.stderr
+    assert "validator" in p.stdout.lower(), p.stdout
+    assert "sniff" in p.stdout.lower(), p.stdout
+    header_only = tmp_path / "hdr.md"
+    header_only.write_text("# review-diff packaging (diff adjudicator input)\n"
+                           "\n## git diff HEAD~1\n")
+    q = run_guard("--guard", "review-diff", "--review-input", str(header_only))
+    assert q.returncode == 0, q.stderr
+
+
+def test_review_diff_packet_carries_a_pinned_digest(tmp_path):
+    """B6.3 / R32 / invariant 2: the packet pins the digest of what it carries.
+
+    Kill test: print a constant digest, or none -> the second packet's digest
+    stops differing from the first and this pin goes red.
+    """
+    fix = _two_commit_fixture(tmp_path)
+    p1 = _packet(fix, "HEAD~1")
+    assert p1.returncode == 0, p1.stderr
+    m1 = re.search(r"pinned input digest sha256:([0-9a-f]{64})", p1.stdout)
+    assert m1, p1.stdout
+    _commit(fix, "README.md", "three\n", "third")
+    p2 = _packet(fix, "HEAD~1")
+    m2 = re.search(r"pinned input digest sha256:([0-9a-f]{64})", p2.stdout)
+    assert m2, p2.stdout
+    assert m1.group(1) != m2.group(1), "the digest does not discriminate"
+
+
+def test_review_diff_packet_carries_gate_evidence_and_test_log(tmp_path):
+    """B6.3 / R32: the canonical adjudicator packet is four parts, not two.
+
+    Kill test: drop either option from `bin/tw-review-diff` -> that part is
+    absent and this pin goes red (the rubric would receive a packet it cannot
+    judge).
+    """
+    fix = _two_commit_fixture(tmp_path)
+    crit = tmp_path / "criteria.md"
+    crit.write_text("C1: the packet carries four parts\n")
+    gate = tmp_path / "gate-evidence.txt"
+    gate.write_text("GATE_EVIDENCE_TOKEN_42\n")
+    log = tmp_path / "test-log.txt"
+    log.write_text("1 passed, TESTLOG_TOKEN_77\n")
+    p = _packet(fix, "HEAD~1", "--criteria", str(crit),
+                "--gate-evidence", str(gate), "--test-log", str(log))
+    assert p.returncode == 0, p.stderr
+    for token in ("C1: the packet carries four parts", "GATE_EVIDENCE_TOKEN_42",
+                  "TESTLOG_TOKEN_77"):
+        assert token in p.stdout, p.stdout
+
+
+def test_packet_hash_empty_gate_record_in_a_gated_tree_is_refused(tmp_path):
+    """B6.2 / R31 / P16: an authorised-but-empty record is not a packet.
+
+    Kill test: let the conversion step emit `[]` -> the empty record is
+    reported as success again (P16 reproduces: `0 entry(s) verified`).
+    """
+    gate = "gates/R01/m001/test_gate.py"
+    repo = _record_repo(tmp_path / "gated", [], {gate: GATE_GREEN})
+    p = _convert(repo)
+    out = (p.stdout + p.stderr).lower()
+    assert p.returncode == 2, p.stdout + p.stderr
+    assert "empty gate record" in out, p.stdout + p.stderr
+    assert "inert" not in out, p.stdout + p.stderr
+
+
+def test_packet_hash_inert_state_is_named_distinctly(tmp_path):
+    """B6.2 / R31: "no gates yet" is inert, and it says so in its own words.
+
+    Kill test: return the inert case as an emitted `[]` -> the empty and the
+    inert states collapse into one outcome again.
+    """
+    inert = _record_repo(tmp_path / "empty", [], {})
+    p = _convert(inert)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "inert" in p.stdout.lower(), p.stdout
+    assert p.stdout.strip() == "" or not p.stdout.strip().startswith("["), p.stdout
+    gated = _record_repo(tmp_path / "gated", [],
+                         {"gates/R01/m001/test_gate.py": GATE_GREEN})
+    q = _convert(gated)
+    assert q.returncode == 2, q.stdout + q.stderr
+    assert "inert" not in (q.stdout + q.stderr).lower(), q.stdout + q.stderr
+
+
+def test_packet_hash_consumes_the_record_the_creator_writes(tmp_path):
+    """B6.3 / R29 / I13: one record, one conversion, one consumer.
+
+    The test-creator writes the Markdown record; the documented step converts
+    it; `guard_packet_hash` consumes the result. Nothing else declares a hash.
+
+    Kill test: change a gate blob after the record was written -> the guard
+    exits 2, so the record is genuinely bound to the bytes.
+    """
+    gate = "gates/R01/m001/test_gate.py"
+    repo = _record_repo(tmp_path / "record", [], {gate: GATE_GREEN})
+    sha = _sha_of(repo, gate)
+    _record_repo(repo,
+                 [_record_row(gate, "GREEN-baseline", GOOD_RUN, GOOD_BASE, sha)],
+                 {gate: GATE_GREEN})
+    p = _convert(repo)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert json.loads(p.stdout) == [{"path": gate, "hash": sha}], p.stdout
+
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    man = tmp_path / "packet-manifest.json"
+    man.write_text(p.stdout)
+    ok = run_guard("--guard", "packet-hash", "--repo", str(repo),
+                   env={"TW_PACKET_MANIFEST": str(man)})
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+
+    (repo / gate).write_text(GATE_GREEN + "\n# drifted\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    red = run_guard("--guard", "packet-hash", "--repo", str(repo),
+                    env={"TW_PACKET_MANIFEST": str(man)})
+    assert red.returncode == 2, red.stdout + red.stderr
+
+
+def test_packet_hash_refuses_a_row_missing_run_command_or_base(tmp_path):
+    """B6.3 / R29: the record carries the fields the consumer and reader need."""
+    gate = "gates/R01/m001/test_gate.py"
+    repo = _record_repo(tmp_path / "record", [], {gate: GATE_GREEN})
+    sha = _sha_of(repo, gate)
+    for run, base, want in (("", GOOD_BASE, "run command"),
+                            (GOOD_RUN, "", "base revision")):
+        _record_repo(repo,
+                     [_record_row(gate, "GREEN-baseline", run, base, sha)],
+                     {gate: GATE_GREEN})
+        p = _convert(repo)
+        assert p.returncode == 2, p.stdout + p.stderr
+        assert want in p.stderr.lower(), p.stderr
+
+
+def test_gate_manifest_baseline_follows_the_declared_class(tmp_path):
+    """B6.4 / R30: a GREEN-baseline gate is not demanded red, and the record says so.
+
+    The fixture carries the SHIPPED record schema, so this pin also proves the
+    corpus command still reads the record it is shipped beside.
+
+    Kill test: reinstate "treat the frozen gate as a failing baseline and
+    iterate until green" -> the prose half goes red; mis-order the record's
+    columns -> the corpus half goes red.
+    """
+    gate = "gates/R01/m001/test_gate.py"
+    repo = _record_repo(tmp_path / "preserve", [], {gate: GATE_GREEN})
+    _record_repo(repo,
+                 [_record_row(gate, "GREEN-baseline", GOOD_RUN, GOOD_BASE,
+                              _sha_of(repo, gate))],
+                 {gate: GATE_GREEN})
+    p = _gates(repo, "--expect-class")
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "GREEN-baseline" in (p.stdout + p.stderr), p.stdout + p.stderr
+
+    text = GATE_RECORD.read_text(encoding="utf-8")
+    assert re.search(r"baseline step", text, re.I), text
+    assert re.search(r"declared class", text, re.I), text
+    assert "failing baseline" not in text.lower(), text
+    assert re.search(r"iterate until green", text, re.I) is None, text
+
+
+def test_chain_consistency_committers_and_landing_points():
+    """B6.5 / R28 / I5: four artifacts, one committer each, review before landing.
+
+    Kill test: delete a committer cell, or move the hash-pinning step ahead of
+    the test-validator step -> this pin goes red.
+    """
+    text = AGENTS.read_text(encoding="utf-8")
+    start = text.index("### 2.16")
+    sect = text[start:text.index("### 2.17", start)]
+
+    assert "Worker / Orchestrator" not in sect, "two committers for one artifact"
+
+    rows = []
+    for line in sect.splitlines():
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 5:
+            continue
+        if not set("".join(cells)) - set("-: "):
+            continue
+        rows.append(cells)
+    header, table = rows[0], rows[1:]
+    assert header[0].lower().startswith("artifact"), header
+    artifacts = [r[0].strip("`* ").lower() for r in table]
+    assert artifacts == ["plan", "candidate record", "frozen gate",
+                         "implementation"], artifacts
+    roles = r"`(planner|test-creator|worker|orchestrator)`"
+    for r in table:
+        assert len(re.findall(roles, r[3])) == 1, r
+        assert r[4].strip(), r
+        assert "review" in header[2].lower(), header
+
+    # The record's own sentence and the chain agree on the order.
+    assert sect.index("Test Validator") < sect.index("pinned"), \
+        "the chain pins the hash before validation"
+    rec = GATE_RECORD.read_text(encoding="utf-8")
+    assert re.search(r"after the .*PASS", rec, re.I), rec
+    assert re.search(roles, rec), rec
+
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    worker_row = next(ln for ln in readme.splitlines()
+                      if ln.lstrip().startswith("|") and "**worker**" in ln)
+    assert "`gates/`" in worker_row, worker_row
+    assert "workspace/test-creator/" not in worker_row, worker_row
+
+
+def test_readme_states_only_the_closed_verdict_vocabulary():
+    """B5 interlock / I12: a file B6 touches may not re-introduce a retired token."""
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    for retired in ("APPROVE", "NEEDS_CLARIFICATION", "INCONCLUSIVE", "HEURISTIC"):
+        assert retired not in readme, f"retired verdict token in README: {retired}"
+    for line in readme.splitlines():
+        if line.lstrip().startswith("|") and "`PASS`" in line:
+            assert "`VOID`" in line, line

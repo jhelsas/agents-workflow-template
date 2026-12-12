@@ -10,10 +10,20 @@
 
 ## Input Packet (Packaged Only)
 
+The canonical packet for this gate is defined in `AGENTS.md §2.16`; it is the
+minimal set, and the artifact travels in it (§2.17 rule 1):
+
 1. The compiled candidate round in `workspace/planner/SPEC.md`.
 2. Current baseline excerpt from `workspace/planner/STATE.md`.
-3. Relevant contracts from `workspace/owner/INVARIANTS.md` and prior blocking
-   findings from `workspace/orchestrator/REVIEW_LOG.md`.
+3. Relevant contracts from `workspace/owner/INVARIANTS.md`.
+4. Prior blocking findings from `workspace/orchestrator/REVIEW_LOG.md` — or the
+   literal line `none (first round)` when the round has no history. That line is
+   the first-round representation, not a gap: a packet that omits the entry
+   cannot be distinguished from one whose findings were lost.
+
+The orchestrator records the packet's pinned input digest before the call
+(invariant 2, §2.17). A packet missing provenance is `VOID`, never judged
+(Hazard 17).
 
 ## Review Rubric
 

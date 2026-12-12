@@ -601,24 +601,56 @@ placeholders (§2.8).
 ### 2.16 Gate-before-commit execution chain
 
 Every implementation milestone follows a strict pre-commit gating pipeline so
-unreviewed or weak-test code never lands on the branch:
+unreviewed or weak-tested work never lands on the branch. **Four artifacts**
+pass through it, and each has exactly one author, one review, one committer and
+one landing point. The review always precedes the landing: a verdict is an input
+to the commit, never a follow-up to it.
+
+| Artifact | Author | Review (precedes the landing) | Committer | Landing point |
+|---|---|---|---|---|
+| `plan` | `planner` | plan-reviewer `PASS` on the compiled round and its digest | `planner` | `workspace/planner/SPEC.md`, one commit per round |
+| `candidate record` | `test-creator` | test-validator `PASS` on the gate, its class and its run command | `test-creator` | lands only as the appended row of the frozen gate below, never on its own |
+| `frozen gate` | `test-creator` | the same test-validator `PASS`, over exactly the bytes that are hashed | `test-creator` | `gates/R<NN>/m<NNN>/` plus the completed row in `gates/GATE_MANIFEST.md`, one commit per milestone |
+| `implementation` | `worker` | frozen gate green at its declared class, `bin/tw-suite` green, diff-adjudicator `PASS` on the packet digest | `worker` | the milestone commit on the working branch, one commit per milestone |
+
+Each artifact is landed by the role that authored it (§2.10 rule 1). There is no
+second committer and no "either role may commit" fallback: the worker hands the
+change set over **uncommitted** for adjudication and lands it itself once the
+`PASS` is recorded. The orchestrator invokes the direct-call gates and lands
+their verdict captures (§2.17); it commits none of the four artifacts.
 
 ```text
-Planner compiles workspace/planner/SPEC.md
-  → [Direct-call] Plan Reviewer (PASS required; checks spec completeness,
-      hazards, controls, and non-circular criteria)
-  → Test Creator writes standalone gate under gates/R<NN>/m<NNN>/
-      and records SHA-256 in gates/GATE_MANIFEST.md
-  → [Direct-call] Test Validator (PASS required; checks gate matches spec,
-      is killable/non-tautological, and shows expected RED-first or
-      GREEN-baseline behavior)
-  → Worker implements fix against frozen gate (cannot edit workspace/test-creator/)
-      and passes targeted gate + bin/tw-suite
-  → [Direct-call] Diff Adjudicator (PASS required on candidate patch digest +
-      spec criteria + test output; optional Math Reviewer pass for math diffs)
-  → Worker / Orchestrator commits via bin/tw-commit (TW_COMMIT_PATHS + --only)
-      and appends verdict index to workspace/orchestrator/REVIEW_LOG.md
+Planner compiles the round                   → plan-reviewer PASS  → planner commits the plan
+Test Creator authors the gate + draft row    → test-validator PASS → test-creator appends the completed row, then commits gate + record
+Worker implements against the frozen gate    → bin/tw-gates (declared class) + bin/tw-suite → diff-adjudicator PASS → worker commits the milestone
 ```
+
+**Canonical packet per gate.** Each gate receives the minimal set below and
+nothing else — a packet is never padded with a description of the artifact,
+because the artifact travels in the packet (§2.17 rule 1). An input that is
+absent — history, a prior verdict, a prior claim — is written as the explicit
+representation in the third column, never as a blank or an omission.
+
+| Gate | Canonical packet (minimal) | Absent history, stated explicitly |
+|---|---|---|
+| plan-reviewer | the compiled round, the baseline excerpt, the contract register, the prior blocking findings | `none (first round)` as the findings entry; the packet is complete without them |
+| test-validator | the milestone's criteria, the candidate gate files, the draft record row (class, run command, base revision) | the row carries no verdict until this call returns, which is the first-round representation |
+| diff-adjudicator | the packet `bin/tw-review-diff` composes: the patch with its digest, the untracked content, the criteria, the gate evidence and the test log | the first round passes the empty tree (`git hash-object -t tree /dev/null`) as the revision, so a single-commit repository still has a base |
+| math-reviewer (math diffs only) | the same diff-adjudicator packet, plus the contract or numeric floor it changes | same as above |
+| theorist interpretation (optional) | the claim report and its pre-registered predictions | `none (first claim)` where no prior claim exists |
+
+**The record is written after the verdict, not before.** The Test Validator
+returns `PASS` on the gate files; only then is each gate's SHA-256 computed over
+exactly those validated bytes and its row appended to
+`gates/GATE_MANIFEST.md`. So the hash is pinned to what was validated, and a
+landed row is never rewritten — that order is what keeps the record append-only
+and authoritative. No second index exists: the frozen-packet guard consumes the
+conversion of that record, which is one documented command in
+`gates/GATE_MANIFEST.md`.
+
+The worker implements against the frozen gate and cannot edit it: `gates/` is
+the test creator's tree, and `guard_ownership` refuses a worker commit that
+touches it.
 
 **No gate, no worker dispatch; no adjudicator `PASS`, no commit.**
 

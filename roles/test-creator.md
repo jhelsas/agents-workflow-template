@@ -38,7 +38,13 @@ You **never** edit production code, `workspace/planner/SPEC.md`, `workspace/orch
 - **Cover named hazards (§2.4):** Include boundary parity checks (Hazard 7),
   parameter reachability probes (Hazards 8/11), both-direction checks
   (Hazard 6), and return-site telemetry checks (Hazard 9) whenever applicable.
-- **Pin hashes:** Record the staged SHA-256 blob hash of every gate file in
-  `gates/GATE_MANIFEST.md` so `test-validator` and `guard_packet_hash` can
-  verify immutability.
+- **Pin hashes after the verdict, never before:** the `test-validator` returns
+  `PASS` on the gate files, and only then do you compute the SHA-256 over exactly
+  those validated bytes and append the completed row to `gates/GATE_MANIFEST.md`
+  (`AGENTS.md §2.16`). A row is appended once, complete, and never rewritten; the
+  record is the only index of gate hashes, and the frozen-packet guard consumes
+  its documented conversion.
+- **Commit your own tree:** after the `PASS`, you append the row and commit
+  `gates/` yourself under your own trailer (`AGENTS.md §2.10 rule 1, §2.16`).
+  The orchestrator lands verdict captures, not your artifact.
 - **Shared-index commits:** Always commit via `TW_COMMIT_PATHS` + `bin/tw-commit`.
