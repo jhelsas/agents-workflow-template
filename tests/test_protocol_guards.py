@@ -270,9 +270,22 @@ def test_review_diff_helper_refuses_extra_args():
 
 
 def test_review_diff_output_passes_guard(tmp_path):
-    p = subprocess.run([str(REPO / "bin" / "tw-review-diff"), "HEAD~1"],
-                       capture_output=True, text=True, cwd=str(REPO))
-    assert p.returncode == 0
+    """The wrapper is driven against a HERMETIC two-commit fixture (R14/P1).
+
+    Before this change it ran with `HEAD~1` against THIS checkout, so the pin
+    needed the adopting repository to carry history: a `git archive` export
+    (no `.git` at all) and a fresh clone with one commit both failed it. The
+    fixture roots the shipped wrapper via symlinked `bin/`+`tools/`, so the
+    real wrapper composes a real packet over a repository this test owns.
+    Kill test: pass `HEAD~1` to the wrapper from a fixture with one commit ->
+    the wrapper exits 128 and this pin goes red.
+    """
+    fix = _mk_wrapper_fixture(tmp_path / "repo")
+    _commit(fix, "README.md", "one\n", "seed")
+    _commit(fix, "README.md", "two\n", "second")
+    p = subprocess.run([str(fix / "bin" / "tw-review-diff"), "HEAD~1"],
+                       capture_output=True, text=True, cwd=str(fix))
+    assert p.returncode == 0, p.stderr
     pkt = tmp_path / "pkt.md"
     pkt.write_text(p.stdout)
     assert run_guard("--guard", "review-diff",
@@ -1107,3 +1120,216 @@ def test_archive_write_once(tmp_path):
     nxt.write_text(nxt.read_text())
     _stage(repo)
     assert run_guard("--guard", "append-only", "--repo", str(repo)).returncode == 0
+
+
+# --- runner, failure marker, and the frozen-corpus command (B3) --------------
+#
+# Every test below runs the SHIPPED wrapper from a throwaway fixture root (the
+# real `bin/` and `tools/` reachable through symlinks), so a marker, a cache or
+# a commit it writes never lands in this checkout.
+
+def _mk_wrapper_fixture(root: Path) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "tests").mkdir(exist_ok=True)
+    for name in ("bin", "tools"):
+        os.symlink(REPO / name, root / name)
+    return root
+
+
+def _commit(root: Path, rel: str, content: str, message: str) -> None:
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    f = root / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(content)
+    subprocess.run(["git", "add", "--", rel], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.email=a@b", "-c", "user.name=a",
+                    "commit", "-q", "-m", message], cwd=root, check=True)
+
+
+def _tw(fix: Path, *args: str):
+    return subprocess.run([str(fix / "bin" / "tw-test"), *args],
+                          capture_output=True, text=True, cwd=str(fix))
+
+
+def test_lf_loop_works_after_a_failure(tmp_path):
+    """B3.1 / R16: the documented last-failed rerun must collect (P3 gone).
+
+    Kill test: restore `-p no:cacheprovider` in `bin/tw-test` -> the plugin
+    that owns `--lf` is gone and the rerun exits 4 ("unrecognized
+    arguments") instead of 1.
+    """
+    fix = _mk_wrapper_fixture(tmp_path / "repo")
+    shutil.copy(REPO / "tests" / ".fixtures" / "test_lf_fixture.py",
+                fix / "tests" / "test_lf_fixture.py")
+    first = _tw(fix, "tests/test_lf_fixture.py", "-q")
+    assert first.returncode == 1, first.stdout + first.stderr
+    assert (fix / ".tw_last_failure").exists()
+
+    second = _tw(fix, "--lf", "--tb=short", "tests/test_lf_fixture.py")
+    out = second.stdout + second.stderr
+    assert "unrecognized arguments" not in out, out
+    assert second.returncode == 1, out
+    # The rerun SELECTED the planted failure: the green case is not re-run.
+    assert "1 failed" in out and "1 passed" not in out, out
+
+
+def test_lf_guard_names_an_invocation_error_as_a_possible_cause(tmp_path):
+    """R15: the refusal says what "no recorded failure" can also mean."""
+    fix = _mk_wrapper_fixture(tmp_path / "repo")
+    p = run_guard("--guard", "lf", "--repo", str(fix),
+                  "--invocation", "--lf --tb=short")
+    assert p.returncode == 2, p.stderr + p.stdout
+    msg = p.stdout + p.stderr
+    assert "no recorded failure" in msg, msg
+    assert "usage" in msg.lower() or "invocation" in msg.lower(), msg
+
+
+def test_usage_error_records_no_failure(tmp_path):
+    """B3.3 / R15: a usage error is not "a test failed" (P3's marker defect).
+
+    Kill test: write the marker on any non-zero return -> the `--not-a-flag`
+    run below leaves `.tw_last_failure` behind and this pin goes red.
+    """
+    fix = _mk_wrapper_fixture(tmp_path / "repo")
+    (fix / "tests" / "test_ok.py").write_text("def test_ok():\n    assert True\n")
+    p = _tw(fix, "--not-a-flag", "tests/")
+    assert p.returncode == 4, p.stdout + p.stderr
+    assert not (fix / ".tw_last_failure").exists()
+
+    ok = _tw(fix, "tests/test_ok.py", "-q")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert not (fix / ".tw_last_failure").exists()
+
+
+def test_staged_scope_names_a_missing_parent_on_an_unborn_branch(tmp_path):
+    """B3.5 / R14 / P21: a missing parent is diagnosed as a missing parent.
+
+    A valid claim on an unborn branch used to fall through to the phantom
+    list and come back as "typo or missing edit" (exit 2). Kill test: compare
+    against `HEAD` unconditionally -> the valid claim below exits 2 naming a
+    typo again.
+    """
+    repo = tmp_path / "unborn"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "newfile.txt").write_text("x\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    claim = tmp_path / "claim.txt"
+    claim.write_text("newfile.txt\n")
+
+    ok = run_guard("--guard", "staged-scope", "--repo", str(repo),
+                   "--paths-file", str(claim))
+    out = ok.stdout + ok.stderr
+    assert ok.returncode == 0, out
+    assert "no parent commit" in out, out
+    assert "typo" not in out, out
+
+    # A genuinely absent path is still refused, still naming the real cause.
+    claim.write_text("absent.txt\n")
+    bad = run_guard("--guard", "staged-scope", "--repo", str(repo),
+                    "--paths-file", str(claim))
+    bad_out = bad.stdout + bad.stderr
+    assert bad.returncode == 2, bad_out
+    assert "no parent commit" in bad_out, bad_out
+    assert "typo" not in bad_out, bad_out
+
+
+# --- the frozen gate corpus (B3.6, B3.7) ------------------------------------
+#
+# A RED-first gate is red by construction, so it cannot live in a suite required
+# to be green. `bin/tw-gates` is that separate command: it runs the frozen tree
+# with the gate's declared class driving the diagnosis, and it is NOT reachable
+# from `bin/tw-suite`.
+
+GATE_RED = "def test_gate():\n    assert 1 == 2\n"
+GATE_GREEN = "def test_gate():\n    assert True\n"
+_SHA = "0" * 64
+
+
+def _corpus_repo(root: Path, rows, gates) -> Path:
+    """A throwaway gate tree: `(path, kind)` manifest rows plus their files."""
+    (root / "gates").mkdir(parents=True, exist_ok=True)
+    head = ["# Gate Manifest", "",
+            "| Round / Milestone | Path | Kind | Killable | SHA-256 | Verdict |",
+            "|---|---|---|---|---|---|"]
+    for i, (path, kind) in enumerate(rows, start=1):
+        head.append(f"| `R{i:02d} / m{i:03d}` | `{path}` | `{kind}` | "
+                    f"mutant 1/1 | `{_SHA}` | `PASS` |")
+    (root / "gates" / "GATE_MANIFEST.md").write_text("\n".join(head) + "\n")
+    for rel, body in gates.items():
+        f = root / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(body)
+    return root
+
+
+def _gates(repo: Path, *args: str):
+    return subprocess.run([str(REPO / "bin" / "tw-gates"), *args,
+                           "--repo", str(repo)],
+                          capture_output=True, text=True)
+
+
+def test_gates_corpus_is_red_for_a_red_first_gate(tmp_path):
+    """B3.6 / R20 / I6: the corpus command is red where the suite stays green."""
+    repo = _corpus_repo(tmp_path / "corpus",
+                        [("gates/R01/m001/test_gate.py", "RED-first")],
+                        {"gates/R01/m001/test_gate.py": GATE_RED})
+    p = _gates(repo, "--expect-class")
+    out = p.stdout + p.stderr
+    assert p.returncode != 0, out
+    assert "RED-first" in out, out
+
+    # The separation is structural: the green suite collects `tests/` only.
+    suite_src = (REPO / "bin" / "tw-suite").read_text()
+    assert "gates" not in suite_src, suite_src
+    assert "tests/" in suite_src, suite_src
+
+
+def test_gates_green_baseline_gate_failing_is_a_regression(tmp_path):
+    """I6's kill direction: a GREEN-baseline gate that fails reddens the corpus."""
+    repo = _corpus_repo(tmp_path / "corpus",
+                        [("gates/R01/m001/test_gate.py", "GREEN-baseline")],
+                        {"gates/R01/m001/test_gate.py": GATE_RED})
+    p = _gates(repo, "--expect-class")
+    out = p.stdout + p.stderr
+    assert p.returncode != 0, out
+    assert "regression" in out.lower(), out
+
+
+def test_gates_expect_class_refuses_an_undeclared_gate(tmp_path):
+    """No declared class => no expectation => fail closed (R30)."""
+    repo = _corpus_repo(tmp_path / "corpus",
+                        [("gates/R01/m001/test_gate.py", "GREEN-baseline")],
+                        {"gates/R01/m001/test_gate.py": GATE_GREEN,
+                         "gates/R02/m002/test_gate.py": GATE_GREEN})
+    p = _gates(repo, "--expect-class")
+    out = p.stdout + p.stderr
+    assert p.returncode == 2, out
+    assert "undeclared" in out.lower(), out
+
+
+def test_gates_same_basename_collect_together(tmp_path):
+    """B3.7 / R20 / P17: identical gate basenames collect without an error.
+
+    Kill test: drop `--import-mode=importlib` from `bin/tw-gates` ->
+    pytest's default import mode raises "import file mismatch" and this pin
+    goes red.
+    """
+    repo = _corpus_repo(tmp_path / "corpus",
+                        [("gates/R01/m001/test_gate.py", "GREEN-baseline"),
+                         ("gates/R02/m002/test_gate.py", "GREEN-baseline")],
+                        {"gates/R01/m001/test_gate.py": GATE_GREEN,
+                         "gates/R02/m002/test_gate.py": GATE_GREEN})
+    p = _gates(repo, "-q")
+    out = p.stdout + p.stderr
+    assert "import file mismatch" not in out.lower(), out
+    assert p.returncode == 0, out
+
+
+def test_gates_missing_argument_fails_closed():
+    """The wrapper's interface is fail-closed: a flag with no value exits 2."""
+    p = subprocess.run([str(REPO / "bin" / "tw-gates"), "--repo"],
+                       capture_output=True, text=True)
+    assert p.returncode == 2, p.stdout + p.stderr
+    assert "usage" in (p.stdout + p.stderr).lower(), p.stdout + p.stderr

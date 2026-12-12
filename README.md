@@ -152,10 +152,17 @@ agent-workflow-template/
 5. **Customize `tools/ownership_map.py`** only if you add custom roles (one
    rank line in `RANKS` automatically owns `workspace/<role>/`) or pin frozen
    reference trees (`"reference_pkg/": "owner"`).
-6. **Run the hermetic guard suite and keep it green:**
+6. **Run the suite through the wrapper, and the frozen corpus separately:**
    ```bash
-   python -B -m pytest tests/test_protocol_guards.py -q
+   bin/tw-suite                  # the green gate over `tests/` — keep it green
+   bin/tw-gates --expect-class   # the frozen corpus — NOT required to be green
    ```
+   `bin/tw-suite` collects `tests/` only. The frozen gates under `gates/` are
+   re-run by `bin/tw-gates`, which reads each gate's declared class from
+   `gates/GATE_MANIFEST.md`: a `RED-first` gate that is still red is reported as
+   a fix that has not landed, and a `GREEN-baseline` gate that fails as a
+   regression. A `RED-first` gate is red by construction, so the corpus is a
+   separate command and is not part of the suite that must stay green.
 7. **Pin reasoning effort** per role in your host config (`low`/`medium` for
    fast execution/coordination, `high` for judgment/math roles).
 8. **Enable optional research modules (`AGENTS.md §2.18` R1–R4)** if your

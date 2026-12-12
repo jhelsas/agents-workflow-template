@@ -422,7 +422,11 @@ def guard_lf(args) -> int:
 
     INERT (exit 0) when the invocation does not request --lf / --last-failed.
     When requested, a failure marker (.tw_last_failure, written by bin/tw-test
-    on a failing run and cleared on a passing run) must exist.
+    only when a run reached a test verdict and at least one test failed) must
+    exist. The refusal names BOTH reasons the marker can be absent, because
+    "the marker is missing" does not by itself mean "no test failed": a usage
+    error, a collection error, or an interruption records no failure (pytest
+    exits 4/2/3/5 and they are not test failures).
     """
     invocation = args.invocation or ""
     tokens = invocation.split()
@@ -432,8 +436,10 @@ def guard_lf(args) -> int:
     if not os.path.exists(os.path.join(repo, LF_MARKER)):
         return _fail(
             "lf",
-            f"'--lf' requested but no recorded failure ({LF_MARKER} absent) "
-            "-- establish a baseline failure first (Part 1 step 2), or set "
+            f"'--lf' requested but no recorded failure ({LF_MARKER} absent) -- "
+            "either no run has failed yet, or the last run was a usage error, "
+            "a collection error, or an interruption (those record no failure). "
+            "Establish a baseline failure first (Part 1 step 2), or set "
             f"{BYPASS_ENV}=lf to override",
         )
     return _pass("lf", "recorded failure present")
@@ -684,10 +690,37 @@ def guard_staged_scope(args) -> int:
                 out.update(parts[1:])
         return out
 
-    changed = _changed("HEAD") | _changed("--cached", "HEAD")
+    # An unborn branch has no parent revision at all: `git diff HEAD` fails and
+    # returns nothing, so every claimed path used to fall through to the phantom
+    # list and be reported as a "typo or missing edit". Compare against the empty
+    # tree instead, and say which base was used.
+    base = "HEAD"
+    unborn = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "--verify", "--quiet", "HEAD"],
+        capture_output=True, text=True,
+    ).returncode != 0
+    if unborn:
+        empty = subprocess.run(
+            ["git", "-C", repo, "hash-object", "-t", "tree", os.devnull],
+            capture_output=True, text=True,
+        )
+        if empty.returncode != 0 or not empty.stdout.strip():
+            return _fail(
+                "staged-scope",
+                "no parent commit (unborn branch) and the empty tree cannot be "
+                "resolved -- refusing a scoped commit against an unknown base",
+            )
+        base = empty.stdout.strip()
+        print(
+            "[guards] note 'staged-scope': no parent commit (unborn branch) -- "
+            "the claim is compared against the empty tree",
+            file=sys.stderr,
+        )
+
+    changed = _changed(base) | _changed("--cached", base)
 
     half_renames: list[str] = []
-    for line in _changed_lines("--cached", "HEAD") + _changed_lines("HEAD"):
+    for line in _changed_lines("--cached", base) + _changed_lines(base):
         parts = line.split("\t")
         if len(parts) >= 3 and parts[0][:1] in {"R", "C"}:
             src, dst = parts[1], parts[2]
@@ -703,6 +736,14 @@ def guard_staged_scope(args) -> int:
 
     phantom = [path for path in claimed if path not in changed]
     if phantom:
+        if unborn:
+            return _fail(
+                "staged-scope",
+                "claimed paths with no change against the empty tree (no parent "
+                "commit: this branch has no baseline yet): "
+                + ", ".join(phantom[:8])
+                + (f" (+{len(phantom) - 8} more)" if len(phantom) > 8 else ""),
+            )
         return _fail(
             "staged-scope",
             "claimed paths with no change against HEAD (typo or missing edit): "
@@ -710,7 +751,7 @@ def guard_staged_scope(args) -> int:
             + (f" (+{len(phantom) - 8} more)" if len(phantom) > 8 else ""),
         )
 
-    others = sorted(_changed("--cached", "HEAD") - set(claimed))
+    others = sorted(_changed("--cached", base) - set(claimed))
     if others:
         print(
             f"[guards] note 'staged-scope': {len(others)} path(s) staged by "
