@@ -65,6 +65,7 @@ import datetime as _dt
 import hashlib
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -445,6 +446,23 @@ def guard_lf(args) -> int:
     return _pass("lf", "recorded failure present")
 
 
+def _tree_is_gated(repo: str) -> bool:
+    """True when `gates/` holds at least one gate file -- the phase expects a packet.
+
+    This is the documented conversion step's OWN predicate (the `bash
+    gate-record-to-packet-manifest` block in `gates/GATE_MANIFEST.md` treats a
+    tree as gated when `gates/` yields at least one `test_*.py`). It is
+    restated here because `guard_packet_hash` must agree with the conversion
+    about which outcome an empty packet is; the pin
+    `-k packet_hash_empty_refused` holds the two equal, and a rule stated in
+    one place cannot drift from itself.
+    """
+    gates = pathlib.Path(repo) / "gates"
+    if not gates.is_dir():
+        return False
+    return any(gates.rglob("test_*.py"))
+
+
 def guard_packet_hash(args) -> int:
     """Verify a frozen packet's recorded hashes; INERT when no manifest set.
 
@@ -473,6 +491,27 @@ def guard_packet_hash(args) -> int:
         return _fail("packet-hash", f"manifest not parseable: {exc}")
     if not isinstance(entries, list):
         return _fail("packet-hash", "manifest must be a JSON array of {path, hash}")
+    if not entries:
+        # R31's unclosed half (B6a): a hand-written `[]` is not a packet.
+        # The conversion refuses an empty record over a gated tree; a manifest
+        # written by hand bypasses the conversion, so the guard must refuse the
+        # same shape on the same predicate -- otherwise `0 entry(s) verified`
+        # reports the empty packet and the inert state as one outcome.
+        if _tree_is_gated(args.repo):
+            return _fail(
+                "packet-hash",
+                "packet manifest parsed to 0 entries in a gated phase -- "
+                "'inert' is a distinct outcome: gates/ holds at least one "
+                "frozen gate, so an empty packet authorises nothing; "
+                "regenerate the manifest with the documented conversion in "
+                "gates/GATE_MANIFEST.md, or unset TW_PACKET_MANIFEST when no "
+                "packet is being authorised",
+            )
+        return _pass(
+            "packet-hash",
+            "inert (the manifest is empty and this tree holds no gates -- "
+            "nothing to authorise)",
+        )
     bad = []
     for i, entry in enumerate(entries):
         if (not isinstance(entry, dict) or set(entry) != {"path", "hash"}

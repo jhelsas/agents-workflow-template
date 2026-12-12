@@ -1967,6 +1967,55 @@ def test_packet_hash_refuses_a_row_missing_run_command_or_base(tmp_path):
         assert want in p.stderr.lower(), p.stderr
 
 
+def test_packet_hash_empty_refused(tmp_path):
+    """B6a / R31's unclosed half / C-01: a hand-written `[]` is not a packet.
+
+    The documented conversion already refuses an empty record over a gated
+    tree (B6.2), but a manifest written BY HAND bypassed the conversion and
+    reported `0 entry(s) verified` with exit 0 -- the empty packet and the
+    inert state were indistinguishable to the guard itself.
+
+    The predicate is the conversion's own "gated tree" condition, so the two
+    readers of the record cannot drift: `gates/` holds at least one
+    `test_*.py` => a packet is expected, and a parsed manifest with 0 entries
+    in that phase is a packet defect, not an inert run.
+
+    Kill tests, both directions:
+      * delete the clause -> the gated `[]` case exits 0 and this pin is red;
+      * make the clause catch the inert case too (fail on an unset manifest,
+        or on an empty manifest in an ungated tree) -> the last two cases go
+        red, because "inert" must stay a distinct, honest outcome.
+    """
+    gate = "gates/R01/m001/test_gate.py"
+    man = tmp_path / "empty-packet.json"
+    man.write_text("[]", encoding="utf-8")
+
+    # 1. `[]` over a GATED tree: the phase expects a packet -> exit 2.
+    gated = _record_repo(tmp_path / "gated", [], {gate: GATE_GREEN})
+    p = run_guard("--guard", "packet-hash", "--repo", str(gated),
+                  env={"TW_PACKET_MANIFEST": str(man)})
+    out = (p.stdout + p.stderr).lower()
+    assert p.returncode == 2, p.stdout + p.stderr
+    assert "0 entries in a gated phase" in out, p.stdout + p.stderr
+    assert "distinct outcome" in out, p.stdout + p.stderr
+    assert "0 entry(s) verified" not in out, p.stdout + p.stderr
+
+    # 2. No manifest at all in a GATED tree: still inert, still exit 0.
+    q = run_guard("--guard", "packet-hash", "--repo", str(gated))
+    assert q.returncode == 0, q.stdout + q.stderr
+    assert "inert" in q.stdout.lower(), q.stdout + q.stderr
+
+    # 3. `[]` over an UNGATED tree: nothing is expected, and the guard says
+    #    so in the inert vocabulary instead of claiming 0 verified entries.
+    ungated = tmp_path / "ungated"
+    ungated.mkdir()
+    r = run_guard("--guard", "packet-hash", "--repo", str(ungated),
+                  env={"TW_PACKET_MANIFEST": str(man)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "inert" in r.stdout.lower(), r.stdout + r.stderr
+    assert "0 entry(s) verified" not in (r.stdout + r.stderr), r.stdout + r.stderr
+
+
 def test_gate_manifest_baseline_follows_the_declared_class(tmp_path):
     """B6.4 / R30: a GREEN-baseline gate is not demanded red, and the record says so.
 
