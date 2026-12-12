@@ -46,14 +46,34 @@ printf '%s\n\n%s\n' "$MSG" "$SIGNATURE" > "$FULL"
 COMMIT_ONLY=()
 APPEND_ARGS=(--guard append-only --repo .)
 OWNERSHIP_ARGS=(--guard ownership --role "$ROLE" --repo .)
+PACKET_ARGS=(--guard packet-hash --repo .)
+CLAIM_OUT=""
 if [ -n "${TW_COMMIT_PATHS:-}" ]; then
-  python3 tools/protocol_guards.py --guard staged-scope --repo . --paths-file "$TW_COMMIT_PATHS"
+  # ONE claim parser (tools/protocol_guards.py) supplies both the validation and
+  # the `--only` list. Parsing the file here in bash would be a second parser in
+  # a second language, and the two disagree on a final line with no trailing
+  # newline: the guard would validate one path and `--only` would commit the
+  # whole index (R02).
+  CLAIM_OUT="$(mktemp)"
+  trap 'rm -f "$FULL" "$CLAIM_OUT"' EXIT
+  python3 tools/protocol_guards.py --guard staged-scope --repo . \
+          --paths-file "$TW_COMMIT_PATHS" --emit-claim > "$CLAIM_OUT"
+  while IFS= read -r -d '' _p; do
+    COMMIT_ONLY+=("$_p")
+  done < "$CLAIM_OUT"
+  if [ "${#COMMIT_ONLY[@]}" -eq 0 ]; then
+    # Unreachable while the guard refuses an empty claim; kept as a second lock
+    # so an empty claim can never degrade into a whole-index commit (R04b).
+    echo "[tw-commit] ERROR: scoped commit refused: claim file" \
+         "'$TW_COMMIT_PATHS' parsed to 0 path(s)." >&2
+    exit 2
+  fi
   APPEND_ARGS+=(--paths-file "$TW_COMMIT_PATHS")
   OWNERSHIP_ARGS+=(--paths-file "$TW_COMMIT_PATHS")
-  while IFS= read -r _p; do
-    case "$_p" in ''|'#'*) continue ;; esac
-    COMMIT_ONLY+=("$_p")
-  done < "$TW_COMMIT_PATHS"
+  # `git commit --only -- <paths>` records the WORKING-TREE bytes of those
+  # paths, so both byte-inspecting guards judge that snapshot, not the index
+  # (R01).
+  PACKET_ARGS+=(--paths-file "$TW_COMMIT_PATHS")
 fi
 
 # --- runtime protocol guards (wired here so they are NOT dead code) ---
@@ -61,9 +81,14 @@ python3 tools/protocol_guards.py --guard commit-trailer --role "$ROLE" \
         --message-file "$FULL"
 python3 tools/protocol_guards.py "${APPEND_ARGS[@]}"
 python3 tools/protocol_guards.py "${OWNERSHIP_ARGS[@]}"
-python3 tools/protocol_guards.py --guard packet-hash --repo .
+python3 tools/protocol_guards.py "${PACKET_ARGS[@]}"
 
 # ADAPT: repo-local committing identity so commits do not depend on host config.
-git -c user.name="{{OWNER_NAME}}" \
-    -c user.email="{{OWNER_EMAIL}}" commit -F "$FULL" \
-    ${COMMIT_ONLY:+--only -- "${COMMIT_ONLY[@]}"}
+if [ "${#COMMIT_ONLY[@]}" -gt 0 ]; then
+  git -c user.name="{{OWNER_NAME}}" \
+      -c user.email="{{OWNER_EMAIL}}" commit -F "$FULL" \
+      --only -- "${COMMIT_ONLY[@]}"
+else
+  git -c user.name="{{OWNER_NAME}}" \
+      -c user.email="{{OWNER_EMAIL}}" commit -F "$FULL"
+fi

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -637,3 +638,177 @@ def test_tw_commit_requires_role_arg_before_guards():
     assert p.returncode == 2
     assert "role argument" in (p.stderr + p.stdout)
     assert "missing 'Role:" not in (p.stderr + p.stdout)
+
+
+# --- scoped-commit byte fidelity, claim parsing, hatch audit (I1) ----------
+#
+# `git commit --only -- <paths>` records the WORKING-TREE bytes of the claimed
+# paths, not the index. A guard that inspects the index therefore checks a
+# snapshot the commit does not land (R01). The claim file is likewise parsed by
+# the guard (Python) and by the wrapper (bash `read`), and the two disagree on a
+# final line without a trailing newline (R02). These tests drive the shipped
+# wrapper itself, because the disagreement is between the two languages.
+
+def _mk_commit_repo(tmp: Path) -> Path:
+    """Throwaway repo carrying byte copies of the wrapper and the guard modules.
+
+    `bin/tw-commit` cd's to its own parent, so the fixture must own the wrapper;
+    the copy is taken from the checkout under test, so RED/GREEN reflects those
+    bytes and nothing touches the real index or tree.
+    """
+    repo = tmp / "repo"
+    repo.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    for rel in ("tools/protocol_guards.py", "tools/ownership_map.py",
+                "bin/tw-commit"):
+        dst = repo / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, dst)
+        dst.chmod(0o755)
+    ch = repo / "workspace" / "worker" / "LOG.md"
+    ch.parent.mkdir(parents=True, exist_ok=True)
+    ch.write_text("line1\nline2\n")
+    (repo / "other.txt").write_text("other\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=a@b", "-c", "user.name=a",
+         "commit", "-q", "-m", "seed"],
+        cwd=repo, check=True,
+    )
+    return repo
+
+
+def _commit_env(claim: Path | None = None, **extra) -> dict:
+    e = dict(os.environ)
+    for k in CLEAR:
+        e.pop(k, None)
+    if claim is not None:
+        e["TW_COMMIT_PATHS"] = str(claim)
+    e.update(extra)
+    return e
+
+
+_COMMIT_MSG = "test: scoped commit\n\nRole: worker(model-fast)"
+
+
+def _tw_commit(repo: Path, env: dict):
+    return subprocess.run(
+        [str(repo / "bin" / "tw-commit"), _COMMIT_MSG, "worker(model-fast)"],
+        capture_output=True, text=True, cwd=str(repo), env=env,
+    )
+
+
+def _commit_count(repo: Path) -> int:
+    out = subprocess.run(["git", "rev-list", "--count", "HEAD"], cwd=repo,
+                         capture_output=True, text=True, check=True).stdout
+    return int(out.strip())
+
+
+def _head_paths(repo: Path) -> list[str]:
+    out = subprocess.run(["git", "show", "--pretty=format:", "--name-only",
+                          "HEAD"], cwd=repo, capture_output=True, text=True,
+                         check=True).stdout
+    return [ln for ln in out.splitlines() if ln]
+
+
+def test_scoped_bytes_working_tree_rewrite_is_refused(tmp_path):
+    """RED-first (R01): the guard must judge the bytes `--only` will land."""
+    repo = _mk_commit_repo(tmp_path)
+    ch = repo / "workspace" / "worker" / "LOG.md"
+    claim = tmp_path / "claim.txt"
+    claim.write_text("workspace/worker/LOG.md\n")
+    ch.write_text("line1\nline2\nline3\n")           # append ...
+    subprocess.run(["git", "add", "workspace/worker/LOG.md"], cwd=repo,
+                   check=True)                       # ... and stage it
+    ch.write_text("line1\nline3\n")                  # then rewrite: line2 gone
+    p = _tw_commit(repo, _commit_env(claim))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "LOG.md" in p.stderr
+    assert _commit_count(repo) == 1
+
+
+def test_claim_file_without_final_newline_never_commits_unclaimed(tmp_path):
+    """RED-first (R02): one claim parser; a missing EOF newline claims nothing less."""
+    repo = _mk_commit_repo(tmp_path)
+    ch = repo / "workspace" / "worker" / "LOG.md"
+    ch.write_text(ch.read_text() + "line3\n")
+    (repo / "unclaimed.txt").write_text("not claimed\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    claim = tmp_path / "claim.txt"
+    claim.write_text("workspace/worker/LOG.md")      # NO trailing newline
+    p = _tw_commit(repo, _commit_env(claim))
+    assert p.returncode == 0, p.stderr + p.stdout
+    assert _head_paths(repo) == ["workspace/worker/LOG.md"]
+    still_staged = subprocess.run(
+        ["git", "diff", "--cached", "--name-only"], cwd=repo,
+        capture_output=True, text=True, check=True).stdout.split()
+    assert "unclaimed.txt" in still_staged
+
+
+def test_claim_empty_in_scoped_mode_refused_with_named_cause(tmp_path):
+    """RED-first (R04b): an empty parsed claim is refused, and says which file."""
+    repo = _mk_commit_repo(tmp_path)
+    (repo / "unclaimed.txt").write_text("not claimed\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    claim = tmp_path / "claim.txt"
+    claim.write_text("# no paths claimed here\n\n")
+    p = _tw_commit(repo, _commit_env(claim))
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert str(claim) in (p.stderr + p.stdout)
+    assert _commit_count(repo) == 1
+
+
+def test_bypass_logged_one_audit_line_per_use(tmp_path):
+    """RED-first (R03): every bypass use lands one line in the audit log."""
+    repo = _mk_commit_repo(tmp_path)
+    (repo / "workspace" / "worker" / "LOG.md").write_text("line1\n")  # deletion
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    log = repo / ".tw_guards.log"
+    assert not log.exists()
+    p = run_guard("--guard", "append-only", "--repo", str(repo),
+                  env={"TW_GUARDS_BYPASS": "append-only"})
+    assert p.returncode == 0, p.stderr
+    assert "BYPASS" in p.stderr
+    lines = [ln for ln in log.read_text().splitlines() if ln.strip()]
+    assert len(lines) == 1, lines
+    assert "append-only" in lines[0] and "TW_GUARDS_BYPASS" in lines[0]
+
+
+def test_lock_unreadable_fails_closed(tmp_path):
+    """RED-first (R04a): a lock that cannot be read is not a lock that is clear."""
+    repo = _mk_commit_repo(tmp_path)
+    shared = repo / "workspace" / "_shared" / "reports" / "out.md"
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    shared.write_text("report\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    lock = tmp_path / "locks.tsv"
+    lock.mkdir()  # opening a directory fails for every uid, root included
+    p = run_guard("--guard", "ownership", "--role", "worker(model-fast)",
+                  "--repo", str(repo), env={"TW_LOCK_FILE": str(lock)})
+    assert p.returncode == 2, p.stderr + p.stdout
+    assert "TW_LOCK_FILE" in p.stderr
+
+
+def test_packet_hash_scoped_bytes_use_working_tree(tmp_path):
+    """RED-first (R01, packet-hash half): judge the bytes `--only` will land."""
+    repo = _mk_commit_repo(tmp_path)
+    pkt = repo / "packet.txt"
+    pkt.write_text("staged\n")
+    subprocess.run(["git", "add", "packet.txt"], cwd=repo, check=True)
+    pkt.write_text("rewritten\n")            # working tree differs from the index
+    claim = tmp_path / "claim.txt"
+    claim.write_text("packet.txt\n")
+    man = tmp_path / "m.json"
+    man.write_text(json.dumps(
+        [{"path": "packet.txt",
+          "hash": hashlib.sha256(b"rewritten\n").hexdigest()}]))
+    env = {"TW_PACKET_MANIFEST": str(man)}
+    p_ok = run_guard("--guard", "packet-hash", "--repo", str(repo),
+                     "--paths-file", str(claim), env=env)
+    assert p_ok.returncode == 0, p_ok.stderr + p_ok.stdout
+    man.write_text(json.dumps(
+        [{"path": "packet.txt",
+          "hash": hashlib.sha256(b"staged\n").hexdigest()}]))
+    p_red = run_guard("--guard", "packet-hash", "--repo", str(repo),
+                      "--paths-file", str(claim), env=env)
+    assert p_red.returncode == 2, p_red.stderr + p_red.stdout

@@ -25,11 +25,37 @@ guard invoked in a context it does not govern is INERT (exit 0).
 
 Escape hatches (documented, validated, logged whenever used):
   - TW_GUARDS_BYPASS=<comma-separated guard names>: unknown/empty/malformed
-    items are REJECTED (exit 2).
+    items are REJECTED (exit 2); every accepted use appends one line to
+    .tw_guards.log, and a log that cannot be written refuses the bypass
+    (exit 2).
   - TW_COMPACTION=1 + TW_COMPACTION_REASON=<text>: exempts `append-only` for a
     witnessed §2.13 compaction; empty reason exits 2; logged to .tw_guards.log.
   - TW_OWNERSHIP=1 + TW_OWNERSHIP_REASON=<text>: exempts an equal-or-lower-rank
     ownership crossing; empty reason exits 2; logged to .tw_guards.log.
+
+Audit log scope: .tw_guards.log is HOST-LOCAL and uncommitted (it is in the
+shipped .gitignore). "Logged" therefore means logged on this machine, not
+recorded in history — the log survives a session, not a clone.
+
+Shared-path lock file: TW_LOCK_FILE names a host-local, uncommitted claim table
+(adoption default: `.tw_lock.tsv` at the repo root) whose lines are
+`<role><TAB><repo-relative path>`; a SHARED path listed against another role is
+refused. The roles that hold a claim maintain the file (typically the landing
+role, reading the other sessions' claims before it commits). A lock file that
+cannot be read is a NAMED violation, never "no claim" — an unreadable lock
+cannot be shown to be clear.
+
+Snapshot rule (what a guard may judge): the guard must inspect the bytes the
+commit will actually record. A plain `git commit` records the index, so guards
+read `git diff --cached`. A scoped `git commit --only -- <paths>` records the
+WORKING-TREE bytes of those paths, so `--paths-file` puts both `append-only`
+and `packet-hash` on the working-tree snapshot of the claimed paths.
+
+Claim file: one path per line, blank lines and `#` comments ignored.
+`read_claim` is the ONE parser — every guard uses it, and
+`--guard staged-scope --emit-claim` prints its result NUL-separated so
+`bin/tw-commit` builds `--only` from that exact list instead of re-reading the
+file in another language.
 """
 from __future__ import annotations
 
@@ -107,8 +133,15 @@ def _bypass_names() -> tuple[set[str], str | None]:
     return names, None
 
 
-def _read_paths_file(paths_file: str) -> tuple[list[str], str | None]:
-    """Read non-empty, non-comment repo-relative paths from a claim file."""
+def read_claim(paths_file: str) -> tuple[list[str], str | None]:
+    """THE single claim-file parser (R02) — used by every guard and by the
+    wrapper's `--emit-claim`.
+
+    Returns (paths, error). One non-comment trimmed line per path; blank lines
+    and `#` comments are ignored; a final line without a trailing newline is a
+    path like any other; an empty parse is an error naming the file, because an
+    empty claim in scoped mode would otherwise widen into a whole-index commit.
+    """
     try:
         with open(paths_file, encoding="utf-8") as fh:
             claimed = [
@@ -119,7 +152,11 @@ def _read_paths_file(paths_file: str) -> tuple[list[str], str | None]:
     except OSError as exc:
         return [], f"cannot read paths file {paths_file!r}: {exc}"
     if not claimed:
-        return [], f"paths file {paths_file!r} is empty (fail-closed)"
+        return [], (
+            f"paths file {paths_file!r} parsed to 0 path(s) "
+            "(empty, or comments only) -- refusing a scoped commit with an "
+            "empty claim (fail-closed)"
+        )
     return claimed, None
 
 
@@ -196,20 +233,58 @@ def guard_commit_trailer(args) -> int:
     return _pass("commit-trailer", f"role={role}({model})")
 
 
-def _staged_channel_deletions(
+def _base_rev(repo: str) -> str | None:
+    """The revision a scoped commit diffs against: HEAD, or the empty tree.
+
+    An unborn branch has no HEAD; the empty tree makes `git diff <base>` legal
+    without touching the index, so a first commit is still judged on the bytes
+    it will record.
+    """
+    head = subprocess.run(
+        ["git", "rev-parse", "--verify", "-q", "HEAD"],
+        cwd=repo, capture_output=True, text=True,
+    )
+    if head.returncode == 0:
+        return "HEAD"
+    empty = subprocess.run(
+        ["git", "hash-object", "-t", "tree", "--stdin"],
+        cwd=repo, input="", capture_output=True, text=True,
+    )
+    return empty.stdout.strip() if empty.returncode == 0 else None
+
+
+def _channel_deletions(
     repo: str, targets: list[str] | None = None
-) -> list[tuple[str, str]]:
-    """Return `(path, deleted_count)` for staged append-only channel deletions.
+) -> tuple[list[tuple[str, str]], str | None]:
+    """Return `(path, deleted_count)` deletions in the committed bytes.
+
+    Snapshot rule (module docstring): without `targets` a plain commit records
+    the index, so the cached diff is judged. With `targets` the wrapper will
+    run `git commit --only -- <paths>`, which records the WORKING-TREE bytes of
+    those paths, so the diff is taken against the base revision (R01) — the
+    index is not consulted and is not mutated.
 
     Channel membership is single-sourced from `ownership_map.is_append_only_channel`
     (Hazard 1 — no duplicate path list in this file).
     """
     om = _load_ownership_map()
-    proc = subprocess.run(
-        ["git", "diff", "--cached", "--numstat"],
-        cwd=repo, capture_output=True, text=True,
-    )
     allowed = set(targets) if targets is not None else None
+    if targets is None:
+        cmd = ["git", "diff", "--cached", "--numstat"]
+    else:
+        base = _base_rev(repo)
+        if base is None:
+            return [], (
+                "cannot resolve a base revision (HEAD nor the empty tree) to "
+                "judge the working-tree snapshot a scoped commit would record"
+            )
+        cmd = ["git", "diff", base, "--numstat", "--", *targets]
+    proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return [], (
+            "cannot read the snapshot this commit would record: "
+            + (proc.stderr.strip() or f"{' '.join(cmd)} failed")
+        )
     out: list[tuple[str, str]] = []
     for line in proc.stdout.splitlines():
         parts = line.split("\t")
@@ -222,7 +297,7 @@ def _staged_channel_deletions(
             continue
         if deleted not in ("0", "-"):
             out.append((path, deleted))
-    return out
+    return out, None
 
 
 def guard_append_only(args) -> int:
@@ -235,7 +310,7 @@ def guard_append_only(args) -> int:
     targets: list[str] | None = None
     paths_file = getattr(args, "paths_file", None)
     if paths_file:
-        targets, err = _read_paths_file(paths_file)
+        targets, err = read_claim(paths_file)
         if err is not None:
             return _fail("append-only", err)
 
@@ -247,21 +322,27 @@ def guard_append_only(args) -> int:
                 "TW_COMPACTION=1 set but TW_COMPACTION_REASON is empty -- "
                 "a §2.13 exemption must record its reason (Hazard 8)",
             )
-        touched = ",".join(
-            p for p, _ in _staged_channel_deletions(args.repo, targets)
-        ) or "(no deletions)"
+        touched_deletions, snap_err = _channel_deletions(args.repo, targets)
+        if snap_err is not None:
+            return _fail("append-only", snap_err)
+        touched = ",".join(p for p, _ in touched_deletions) or "(no deletions)"
         _log_line(args.repo, f"TW_COMPACTION=1 | {touched} | {reason}")
         return _pass("append-only", "exempt (TW_COMPACTION=1, §2.13; logged)")
-    bad = _staged_channel_deletions(args.repo, targets)
+    bad, snap_err = _channel_deletions(args.repo, targets)
+    if snap_err is not None:
+        return _fail("append-only", snap_err)
     if bad:
         listing = ", ".join(f"{p} (-{d})" for p, d in bad)
         return _fail(
             "append-only",
-            f"{listing}: channel lines deleted/rewritten -- channels are "
-            "append-only (§2.8 rule 2); use TW_COMPACTION=1 with "
-            "TW_COMPACTION_REASON for a witnessed §2.13 compaction",
+            f"{listing}: channel lines deleted/rewritten in the snapshot "
+            "this commit would record -- channels are append-only (§2.8 rule "
+            "2); use TW_COMPACTION=1 with TW_COMPACTION_REASON for a "
+            "witnessed §2.13 compaction",
         )
-    return _pass("append-only", "no deletions in staged channels")
+    snapshot = ("working-tree snapshot of the claimed paths" if targets
+                else "staged channels")
+    return _pass("append-only", f"no deletions in {snapshot}")
 
 
 def guard_review_diff(args) -> int:
@@ -312,12 +393,21 @@ def guard_packet_hash(args) -> int:
 
     Manifest contract: path from TW_PACKET_MANIFEST (repo-relative or absolute;
     unset = inert); schema = JSON array of {path, hash}; hash = sha256 hex
-    digest over the STAGED/INDEX content (`git show :<path>`), not the working
-    tree. Missing path, hash mismatch, or malformed manifest exits 2.
+    digest over the bytes the commit will record. Without `--paths-file` that
+    is the STAGED/INDEX content (`git show :<path>`); with `--paths-file` the
+    wrapper will commit with `--only`, which records the WORKING TREE, so the
+    working-tree bytes are hashed (R01 — one snapshot for guard, review and
+    landing). Missing path, hash mismatch, or malformed manifest exits 2.
     """
     manifest = os.environ.get("TW_PACKET_MANIFEST")
     if not manifest:
         return _pass("packet-hash", "inert (no TW_PACKET_MANIFEST)")
+    targets: list[str] | None = None
+    paths_file = getattr(args, "paths_file", None)
+    if paths_file:
+        targets, err = read_claim(paths_file)
+        if err is not None:
+            return _fail("packet-hash", err)
     path = manifest if os.path.isabs(manifest) else os.path.join(args.repo, manifest)
     try:
         with open(path, encoding="utf-8") as fh:
@@ -339,19 +429,32 @@ def guard_packet_hash(args) -> int:
         want = entry["hash"]
         if not re.fullmatch(r"[0-9a-f]{64}", want):
             return _fail("packet-hash", f"entry {i} ({rel}) hash is not sha256 hex")
-        proc = subprocess.run(
-            ["git", "show", f":{rel}"], cwd=args.repo,
-            capture_output=True,
-        )
-        if proc.returncode != 0:
-            bad.append(f"{rel} (not in index)")
-            continue
-        got = hashlib.sha256(proc.stdout).hexdigest()
+        if targets is not None:
+            try:
+                with open(os.path.join(args.repo, rel), "rb") as fh:
+                    blob = fh.read()
+            except OSError:
+                bad.append(f"{rel} (not in the working tree)")
+                continue
+        else:
+            proc = subprocess.run(
+                ["git", "show", f":{rel}"], cwd=args.repo,
+                capture_output=True,
+            )
+            if proc.returncode != 0:
+                bad.append(f"{rel} (not in index)")
+                continue
+            blob = proc.stdout
+        got = hashlib.sha256(blob).hexdigest()
         if got != want:
             bad.append(f"{rel} (hash mismatch)")
     if bad:
         return _fail("packet-hash", "frozen-packet check failed: " + "; ".join(bad))
-    return _pass("packet-hash", f"{len(entries)} entry(s) verified against the index")
+    snapshot = "working tree" if targets is not None else "index"
+    return _pass(
+        "packet-hash",
+        f"{len(entries)} entry(s) verified against the {snapshot}",
+    )
 
 
 def _staged_paths(repo: str) -> list[str]:
@@ -382,7 +485,9 @@ def guard_ownership(args) -> int:
         passes and logs to `.tw_guards.log`; equal or lower rank refuses
         (exit 2) unless `TW_OWNERSHIP=1` + non-empty `TW_OWNERSHIP_REASON`.
       - SHARED paths (`workspace/_shared/**`, `.agents/`): writable unless
-        claimed by another role in `TW_LOCK_FILE` (`<role>\\t<path>`).
+        claimed by another role in `TW_LOCK_FILE` (one `<role>\\t<path>` per
+        line; host-local and uncommitted; an unreadable or unparseable lock
+        refuses the path with a named cause rather than reading as "no claim").
       - UNMAPPED paths: writable (fail-open).
     """
     role_arg = (args.role or "").strip()
@@ -398,7 +503,7 @@ def guard_ownership(args) -> int:
 
     paths_file = getattr(args, "paths_file", None)
     if paths_file:
-        targets, err = _read_paths_file(paths_file)
+        targets, err = read_claim(paths_file)
         if err is not None:
             return _fail("ownership", err)
     else:
@@ -426,8 +531,15 @@ def guard_ownership(args) -> int:
             try:
                 with open(lp, encoding="utf-8") as fh:
                     claims = [ln.rstrip("\n").split("\t") for ln in fh]
-            except OSError:
-                continue
+            except OSError as exc:
+                return _fail(
+                    "ownership",
+                    f"TW_LOCK_FILE {lock!r} cannot be read ({exc}) -- a lock "
+                    "that cannot be read cannot be shown to be clear, so the "
+                    "SHARED path is refused (fail-closed); fix the path or its "
+                    "permissions, or unset TW_LOCK_FILE if there is no claim "
+                    "table on this host",
+                )
             for parts in claims:
                 if (len(parts) == 2 and parts[1] == path
                         and parts[0].strip() != role):
@@ -485,7 +597,7 @@ def guard_staged_scope(args) -> int:
             "staged-scope",
             "no --paths-file given (fail-closed: nothing claimed)",
         )
-    claimed, err = _read_paths_file(paths_file)
+    claimed, err = read_claim(paths_file)
     if err is not None:
         return _fail("staged-scope", err)
 
@@ -542,7 +654,19 @@ def guard_staged_scope(args) -> int:
             + ") -- --only leaves them intact",
             file=sys.stderr,
         )
-    return _pass("staged-scope", f"{len(claimed)} claimed path(s), all changed")
+    note = f"{len(claimed)} claimed path(s), all changed"
+    if getattr(args, "emit_claim", False):
+        # The wrapper takes its `--only` list from THIS parse and no other, so
+        # guard and landing cannot disagree about a final line or a comment
+        # (R02). NUL-separated: a path may contain spaces.
+        sys.stdout.buffer.write(b"".join(p.encode() + b"\0" for p in claimed))
+        sys.stdout.buffer.flush()
+        print(
+            f"[guards] ok 'staged-scope': {note} (claim emitted)",
+            file=sys.stderr,
+        )
+        return OK
+    return _pass("staged-scope", note)
 
 
 # NOTE: a 'planner_no_execute' substring guard is intentionally DROPPED:
@@ -571,6 +695,10 @@ def main(argv=None) -> int:
     ap.add_argument("--review-input", default=None)
     ap.add_argument("--invocation", default=None)
     ap.add_argument("--paths-file", default=None)
+    ap.add_argument("--emit-claim", action="store_true",
+                    help="staged-scope: print the parsed claim NUL-separated on "
+                         "stdout so the wrapper passes that exact list to "
+                         "`git commit --only` (R02 — one parser)")
     args, _ = ap.parse_known_args(argv)
 
     if args.guard not in GUARDS:
@@ -588,6 +716,22 @@ def main(argv=None) -> int:
             f"[guards] BYPASS: guard '{args.guard}' skipped via {BYPASS_ENV}",
             file=sys.stderr,
         )
+        # R03: a bypass is a caller act and must leave a trace. The log is
+        # host-local and uncommitted (module docstring), so the claim it
+        # supports is "logged locally", not "recorded in history". If it cannot
+        # be written, the bypass is refused rather than used unlogged.
+        try:
+            _log_line(
+                args.repo or ".",
+                f"BYPASS {BYPASS_ENV}={args.guard} | guard skipped by caller",
+            )
+        except OSError as exc:
+            return _fail(
+                args.guard,
+                f"{BYPASS_ENV}={args.guard} used but the audit log could not "
+                f"be written ({exc}) -- the bypass is refused rather than "
+                "used unlogged",
+            )
         return OK
 
     return GUARDS[args.guard](args)
