@@ -59,8 +59,10 @@ The following execution loop governs milestone-driven implementation work.
 - **Permanent tests and frozen gates live outside `workspace/`:** Both
   permanent tests (`tests/`) and frozen acceptance gates (`gates/`,
   `test-creator`-owned) outlive the coordination layer and stay at root so
-  deleting `workspace/` leaves the full verification suite intact. Harness-only
-  governance checks live inside `workspace/`.
+  deleting `workspace/` leaves the full verification suite intact. A harness-only
+  check — one that guards no permanent behaviour — **may** live inside
+  `workspace/`; a check that guards the protocol stays at root, because it must
+  outlive the layer.
 - **One-way dependency law (`root ⇸ workspace/`):** Production code, permanent
   `tests/`, frozen `gates/`, and project docs at root MUST NEVER import, open,
   or depend on files inside `workspace/`. The reverse (`workspace/` notes,

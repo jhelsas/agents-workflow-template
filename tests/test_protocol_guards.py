@@ -8,16 +8,31 @@ touches the real checkout, index, or channel files.
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 GUARD = REPO / "tools" / "protocol_guards.py"
+AGENTS = REPO / "AGENTS.md"
+PAYLOAD_HELPER = REPO / "tools" / "payload_helper.py"
+
+
+def _om():
+    """The ownership map — the single source for the layer root and the roster."""
+    if str(REPO / "tools") not in sys.path:
+        sys.path.insert(0, str(REPO / "tools"))
+    import ownership_map
+    return ownership_map
+
 
 CLEAR = (
     "TW_GUARDS_BYPASS",
@@ -439,41 +454,334 @@ def test_ownership_direct_call_verdict_workspaces_protected_by_orchestrator(tmp_
         assert "rank-above" not in p_ok.stdout
 
 
+# Seats the protocol calls optional: the theorist ("optional" in §2.8 rule 6) and
+# the optional formal math gate (§2.15's channel table). An adopter may decline to
+# staff either, so neither may redden the suite by its absence (R13). The set is
+# declared HERE, not inferred from the manual's prose at run time: a check that
+# parsed "optional" out of a table would silently change meaning when the wording
+# did. A seat that is neither listed below nor present is a plain defect.
+OPTIONAL_SEATS = frozenset({"theorist", "math-reviewer"})
+
+
+def _registry_problems(root: Path, *, layer_present: bool,
+                       ranks=None, optional=OPTIONAL_SEATS):
+    """Every registered seat needs a workspace (when the layer is shipped) and a
+    charter, EXCEPT an optional seat that is absent altogether — that is a
+    staffing decision, not a defect. Returns (problems, absent-optional names)."""
+    ranks = list(ranks if ranks is not None else _om().RANKS)
+    layer_root = root / _om().WORKSPACE_ROOT
+    problems: list[str] = []
+    absent_optional: list[str] = []
+    for role in ranks:
+        workspace = layer_root / role
+        charter = root / "roles" / f"{role}.md"
+        workspace_present = workspace.is_dir()
+        charter_present = charter.is_file() or role == "owner"
+        if role in optional and not charter_present and not (
+            layer_present and workspace_present
+        ):
+            # Absent altogether (no charter, and no workspace where the layer is
+            # shipped) is a staffing decision, not a defect. A seat that is only
+            # half-shipped is not "absent" and is reported below.
+            absent_optional.append(role)
+            continue
+        if layer_present and not workspace_present:
+            problems.append(f"missing {_om().WORKSPACE_ROOT}{role}/ for seat {role!r}")
+        if not charter_present:
+            problems.append(f"missing roles/{role}.md for seat {role!r}")
+    return problems, sorted(absent_optional)
+
+
 def test_all_registered_roles_have_workspace_and_charter():
-    """Every active role has a workspace/<role>/ directory and non-owner seats have roles/<role>.md."""
-    sys.path.insert(0, str(REPO / "tools"))
-    import ownership_map as om
-    for role in om.RANKS:
-        assert (REPO / "workspace" / role).is_dir(), f"missing workspace/{role}/"
-        if role != "owner":
-            assert (REPO / "roles" / f"{role}.md").is_file(), f"missing roles/{role}.md"
+    """Every staffed seat is complete; an absent optional seat is named, not fatal.
+
+    Two defects are pinned here (R12, R13):
+    - the workspace half is skipped when the layer is absent, so the permanent
+      suite survives the deletion experiment it promises (§2.0);
+    - an optional seat that is absent altogether does not redden the suite, and
+      is named in the output so the omission is visible rather than silent.
+    Kill tests: assert the workspace unconditionally -> red with the layer
+    deleted (B4.1); treat every seat as required -> red once an optional seat is
+    removed (B4.4).
+    """
+    problems, absent = _registry_problems(REPO, layer_present=LAYER.is_dir())
+    assert problems == [], "\n".join(problems)
+    if absent:
+        warnings.warn(
+            "optional seats not staffed in this tree: " + ", ".join(absent)
+            + " — no workspace and no charter; an absent optional seat is a "
+            "staffing choice, not a defect",
+            stacklevel=1,
+        )
+
+
+def test_registry_tolerates_a_missing_optional_seat_and_names_it(tmp_path):
+    """B4.4 / R13: an unstaffed optional seat is a staffing choice, not a defect.
+
+    Kill test: pass `optional=frozenset()` (every seat required) -> the absent
+    optional seat below is reported as a missing workspace and charter.
+    """
+    ranks = ["orchestrator", "worker", "theorist"]
+    for role, charter in (("orchestrator", True), ("worker", True), ("theorist", False)):
+        (tmp_path / _om().WORKSPACE_ROOT / role).mkdir(parents=True)
+        if charter:
+            (tmp_path / "roles").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "roles" / f"{role}.md").write_text(f"# {role}\n")
+    shutil.rmtree(tmp_path / _om().WORKSPACE_ROOT / "theorist")
+
+    problems, absent = _registry_problems(tmp_path, layer_present=True, ranks=ranks)
+    assert problems == [], problems
+    assert absent == ["theorist"]
+
+    strict, strict_absent = _registry_problems(
+        tmp_path, layer_present=True, ranks=ranks, optional=frozenset()
+    )
+    assert len(strict) == 2 and strict_absent == [], (strict, strict_absent)
+
+    # A required seat is still complete: dropping it IS a defect.
+    shutil.rmtree(tmp_path / _om().WORKSPACE_ROOT / "worker")
+    problems, _ = _registry_problems(tmp_path, layer_present=True, ranks=ranks)
+    assert any("worker" in problem for problem in problems), problems
+
+    # A half-staffed optional seat (workspace present, charter missing) is a
+    # defect too: "optional" means absent altogether, never half-shipped.
+    (tmp_path / _om().WORKSPACE_ROOT / "theorist").mkdir()
+    problems, absent = _registry_problems(tmp_path, layer_present=True, ranks=ranks)
+    assert any("theorist" in problem for problem in problems), problems
+
+
+# --- the one-way dependency law (R19, B4.6) --------------------------------
+#
+# The law (§2.0): production code, permanent `tests/`, frozen `gates/` and project
+# docs must never reference the live coordination layer; the reverse is fine.
+#
+# What the scan reports: a layer-naming path SEGMENT applied to a
+# REPOSITORY-ROOT base. String constants are folded first, so a path assembled
+# out of pieces (`_A = "work" + "space"`, `f"{_SEG}/x"`) is reported exactly like
+# a literal one — the constant route is the gap the earlier version had. A
+# segment reached through the map's single source (`om.WORKSPACE_ROOT`) is NOT
+# reported: deriving from the single source is what the law asks for.
+#
+# Stated limits, so no reader mistakes this for a proof: a bare relative string
+# whose base is a throwaway fixture's working directory is indistinguishable from
+# a fixture path and is not reported, and neither is a path assembled inside a
+# call the scan cannot fold. What it does catch is the shape that actually
+# occurred in this tree — `REPO / "<layer>" / ...` in a root test or root tool.
+#
+# There is no self-exemption. This file is scanned like every other: it names no
+# layer literal, because it derives the token from the single source below.
+
+LAYER_TOKEN = _om().WORKSPACE_ROOT.rstrip("/")
+SCANNED_PREFIXES = ("tests", "gates", "tools")
+ROOT_BASE_NAMES = frozenset(
+    {"REPO", "ROOT", "HERE", "BASE", "BASE_DIR", "PROJECT_ROOT", "TOP"}
+)
+
+
+def _fold_string(node, consts):
+    """Fold a string expression to a literal, or None when it needs the runtime."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.Name):
+        return consts.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _fold_string(node.left, consts)
+        right = _fold_string(node.right, consts)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for value in node.values:
+            folded = _fold_string(
+                value.value if isinstance(value, ast.FormattedValue) else value, consts
+            )
+            if folded is None:
+                return None
+            parts.append(folded)
+        return "".join(parts)
+    return None
+
+
+def _module_constants(tree):
+    """String constants the module defines itself; two passes resolve chains."""
+    consts: dict[str, str] = {}
+    assignments = [
+        node for node in ast.walk(tree)
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+    ]
+    for _ in range(2):
+        for node in assignments:
+            values = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if node.value is None:
+                continue
+            folded = _fold_string(node.value, consts)
+            if folded is None:
+                continue
+            for target in values:
+                if isinstance(target, ast.Name):
+                    consts[target.id] = folded
+    return consts
+
+
+def _root_names(tree):
+    """Names that stand for the repository root: the conventions, plus every
+    name bound to an expression derived from `__file__`."""
+    names = set(ROOT_BASE_NAMES)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            if "__file__" in ast.dump(node.value):
+                values = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in values:
+                    if isinstance(target, ast.Name):
+                        names.add(target.id)
+    return names
+
+
+def _div_chain(node):
+    """`A / b / c` -> [A, b, c]; anything else -> [node]."""
+    chain = []
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        chain.append(node.right)
+        node = node.left
+    chain.append(node)
+    chain.reverse()
+    return chain
+
+
+def _is_root_base(node, roots):
+    if isinstance(node, ast.Name) and node.id in roots:
+        return True
+    return "__file__" in ast.dump(node)
+
+
+def _one_way_offenders(paths, token=LAYER_TOKEN):
+    """Report every layer-naming segment applied to a repository-root base."""
+    offenders: list[str] = []
+    for path in paths:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"), filename=str(path))
+        consts = _module_constants(tree)
+        roots = _root_names(tree)
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)):
+                continue
+            chain = _div_chain(node)
+            if not _is_root_base(chain[0], roots):
+                continue
+            for segment in chain[1:]:
+                folded = _fold_string(segment, consts)
+                if folded is not None and token in folded:
+                    offenders.append(f"{path}:{node.lineno}: {folded!r}")
+    return sorted(set(offenders))
+
+
+def _scanned_sources(root: Path):
+    """Every python file under the permanent prefixes — `tools/` included (R19)."""
+    paths: list[Path] = []
+    for base in SCANNED_PREFIXES:
+        directory = root / base
+        if not directory.exists():
+            continue
+        paths.extend(
+            path for path in sorted(directory.rglob("*.py"))
+            if "__pycache__" not in path.parts
+        )
+    return paths
 
 
 def test_one_way_workspace_dependency():
-    """One-way dependency law: permanent tests and frozen gates outside workspace/ never reference live workspace/ files."""
-    import ast
-    exempt = {(REPO / "tests" / "test_protocol_guards.py").resolve()}
-    offenders: list[str] = []
-    for root_dir in (REPO / "tests", REPO / "gates"):
-        if not root_dir.exists():
-            continue
-        for py in sorted(root_dir.rglob("*.py")):
-            if py.resolve() in exempt or "__pycache__" in py.parts:
-                continue
-            tree = ast.parse(py.read_text(encoding="utf-8"), filename=str(py))
-            doc_nodes = set()
-            for node in ast.walk(tree):
-                if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                    if node.body and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant):
-                        doc_nodes.add(node.body[0].value)
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Constant) and isinstance(node.value, str) and node not in doc_nodes:
-                    if node.value == "workspace" or "workspace/" in node.value:
-                        offenders.append(f"{py.relative_to(REPO)}:{node.lineno}: {node.value!r}")
-    assert not offenders, (
-        "Permanent tests/gates must not reference workspace/ (one-way dependency law):\n  "
-        + "\n  ".join(offenders[:20])
+    """No root file names the layer: tests/, gates/ AND tools/ are scanned.
+
+    Kill test: restore a literal layer path on a repository-root base — the
+    pre-fix shape in this very file was `ARCHIVE_WRITER = REPO / "<layer>" / ...`
+    — and it is reported. The constant route is covered by the companion pin.
+    """
+    offenders = _one_way_offenders(_scanned_sources(REPO))
+    assert offenders == [], (
+        "Root files must not reference a coordination-layer path (one-way "
+        "dependency law, §2.0):\n  " + "\n  ".join(offenders[:20])
     )
+
+
+def test_one_way_scan_reports_a_constant_and_covers_tools(tmp_path):
+    """B4.6: the scan folds constants and does not stop at `tests/`.
+
+    Each injected offender below is a real source file under a throwaway tree
+    shaped like this one. Kill tests: scan literal bytes only -> the
+    concatenated and f-string offenders go unreported; drop `tools` from the
+    prefixes -> the `tools/` offender goes unreported.
+    """
+    offender_literal = (
+        "from pathlib import Path\n"
+        "REPO = Path(__file__).resolve().parents[1]\n"
+        "SPEC = REPO / 'workspace' / 'planner' / 'SPEC.md'\n"
+    )
+    offender_constant = (
+        "from pathlib import Path\n"
+        "_A = 'work'\n"
+        "_B = 'space'\n"
+        "_SEG = _A + _B\n"
+        "ROOT = Path(__file__).parent\n"
+        "SPEC = ROOT / _SEG / 'planner' / 'SPEC.md'\n"
+    )
+    offender_fstring = (
+        "from pathlib import Path\n"
+        "HERE = Path(__file__).resolve().parent\n"
+        "_SEG = 'work' + 'space'\n"
+        "LOG = HERE / f'{_SEG}/planner/STATE.md'\n"
+    )
+    allowed_fixture = (
+        "from pathlib import Path\n"
+        "def seed(tmp_path):\n"
+        "    ch = tmp_path / 'workspace' / 'orchestrator' / 'LOG.md'\n"
+        "    return ch\n"
+    )
+    allowed_single_source = (
+        "from pathlib import Path\n"
+        "import ownership_map as om\n"
+        "REPO = Path(__file__).resolve().parents[1]\n"
+        "LAYER = REPO / om.WORKSPACE_ROOT\n"
+    )
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "gates").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tools" / "offender_literal.py").write_text(offender_literal)
+    (tmp_path / "gates" / "offender_constant.py").write_text(offender_constant)
+    (tmp_path / "tests" / "offender_fstring.py").write_text(offender_fstring)
+    (tmp_path / "tests" / "allowed_fixture.py").write_text(allowed_fixture)
+    (tmp_path / "tests" / "allowed_single_source.py").write_text(allowed_single_source)
+
+    sources = _scanned_sources(tmp_path)
+    assert any(path.parts[-2] == "tools" for path in sources), sources
+    offenders = _one_way_offenders(sources)
+    joined = "\n".join(offenders)
+    assert "offender_literal.py" in joined, joined
+    assert "offender_constant.py" in joined, joined
+    assert "offender_fstring.py" in joined, joined
+    assert "allowed_fixture.py" not in joined, joined
+    assert "allowed_single_source.py" not in joined, joined
+
+
+def test_the_manual_states_the_layer_boundary_the_scan_enforces():
+    """R19: the manual's sentence must match the law the scan actually applies.
+
+    The pre-fix sentence said harness-only governance checks *live* inside the
+    layer — unqualified, so it both contradicted this scan's coverage of `tools/`
+    and invited the move that would delete a protocol pin exactly when the layer
+    is removed (§8.1). Kill test: restore the unqualified sentence -> red.
+    """
+    section = (
+        AGENTS.read_text(encoding="utf-8")
+        .split("### 2.0", 1)[1]
+        .split("### 2.1", 1)[0]
+    )
+    norm = " ".join(section.split()).replace("**", "")
+    assert "may live inside `workspace/`" in norm, (
+        "§2.0 must permit a harness-only check that guards no permanent behaviour"
+    )
+    assert "stays at root" in norm, (
+        "§2.0 must require a protocol check at root, so it outlives the layer"
+    )
+    assert "Harness-only governance checks live inside" not in norm
+
 
 
 def test_ownership_red_lower_rank_touching_theorist_workspace(tmp_path):
@@ -835,15 +1143,23 @@ def test_packet_hash_scoped_bytes_use_working_tree(tmp_path):
 # against, so a test that re-listed the channels itself would pin nothing.
 
 AGENTS = REPO / "AGENTS.md"
-ARCHIVE_WRITER = REPO / "workspace" / "orchestrator" / "archive_payload.py"
 PAYLOAD_HELPER = REPO / "tools" / "payload_helper.py"
 
+# Derived from the map's single source, never written as a layer-path literal:
+# a root test that spelled the layer out is exactly the offender the one-way scan
+# (above) reports, and there is no self-exemption to hide behind.
+LAYER = REPO / _om().WORKSPACE_ROOT
+ARCHIVE_WRITER = LAYER / "orchestrator" / "archive_payload.py"
 
-def _om():
-    if str(REPO / "tools") not in sys.path:
-        sys.path.insert(0, str(REPO / "tools"))
-    import ownership_map
-    return ownership_map
+
+def _require_layer(script: Path = ARCHIVE_WRITER) -> None:
+    """Skip (never error) when the coordination layer is absent.
+
+    The deletion invariant is the point: with the layer deleted, the permanent
+    suite must still run, and a pin for an in-layer script has nothing to pin.
+    """
+    if not script.is_file():
+        pytest.skip(f"coordination layer absent — {script.name} is not shipped")
 
 
 def _mk_channel_repo(tmp: Path, rel: str, text: str) -> Path:
@@ -1040,6 +1356,9 @@ def test_agent_id_traversal(tmp_path):
     assert p.returncode == 2, p.stderr + p.stdout
     assert "invalid agent-id" in p.stderr
 
+    # The writer half needs the layer; with the layer deleted it is not shipped,
+    # so it skips rather than erroring (the deletion invariant, §2.0 / R12).
+    _require_layer()
     p = _run_tool(ARCHIVE_WRITER, "archive", "--agent-id", "..", "--repo", str(repo))
     assert p.returncode == 2, p.stderr + p.stdout
     assert "invalid agent-id" in p.stderr
@@ -1092,6 +1411,7 @@ def test_archive_write_once(tmp_path):
     repo = tmp_path / "arch"
     repo.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    _require_layer()  # the writer is an in-layer script: skip when the layer is gone
     w = _run_tool(PAYLOAD_HELPER, "write", "--agent-id", "worker", "--session", "s1",
                   "--task", "scope", "--repo", str(repo))
     assert w.returncode == 0, w.stderr + w.stdout
@@ -1333,3 +1653,59 @@ def test_gates_missing_argument_fails_closed():
                        capture_output=True, text=True)
     assert p.returncode == 2, p.stdout + p.stderr
     assert "usage" in (p.stdout + p.stderr).lower(), p.stdout + p.stderr
+
+
+# --- the detachability invariant (B4.1, I3) ---------------------------------
+#
+# §2.0 promises that deleting the coordination layer leaves the permanent suite
+# intact. Until now nothing tested the promise against the shipped suite: a pin
+# inside the layer asserted that every registered seat HAD a directory inside the
+# layer, so the experiment failed on its own test. This harness performs the
+# experiment the manual describes and requires it to pass.
+#
+# Inner recursion is bounded by an inherited environment marker: the exported copy
+# runs the same file, so its detach pin skips (a named skip), giving exactly one
+# real run at each level.
+
+DETACH_MARKER = "TW_DETACH_HARNESS"
+
+
+def test_permanent_suite_survives_deleting_the_coordination_layer(tmp_path):
+    """B4.1 / R12: export the tree without the layer, run the permanent suite.
+
+    The export is a working-tree copy, not `git archive HEAD`: a committed-state
+    export would test the last commit instead of the change set under review. The
+    layer is not copied at all and then deleted — it is never copied, so a large
+    layer costs nothing and the pin holds whether or not this checkout has one.
+
+    Kill test: assert a layer path unconditionally anywhere in `tests/` (the
+    pre-fix form of `test_all_registered_roles_have_workspace_and_charter`) ->
+    the exported run exits 1 and this pin goes red.
+    """
+    if os.environ.get(DETACH_MARKER):
+        pytest.skip("inner run of the detach harness (layer already deleted)")
+
+    layer_name = _om().WORKSPACE_ROOT.rstrip("/")
+
+    def _ignore(directory, names):
+        skip = {name for name in names if name in {".git", "__pycache__", ".pytest_cache"}}
+        if Path(directory).resolve() == REPO and layer_name in names:
+            skip.add(layer_name)
+        return skip
+
+    export = tmp_path / "export"
+    shutil.copytree(REPO, export, ignore=_ignore)
+    assert not (export / _om().WORKSPACE_ROOT).exists()
+
+    env = dict(os.environ)
+    env[DETACH_MARKER] = "1"
+    run = subprocess.run(
+        [str(export / "bin" / "tw-suite")],
+        cwd=str(export), capture_output=True, text=True, env=env,
+    )
+    out = run.stdout + run.stderr
+    assert run.returncode == 0, (
+        "the permanent suite must pass with the coordination layer deleted "
+        "(§2.0 detachability):\n" + out[-4000:]
+    )
+    assert " failed" not in out, out[-2000:]
