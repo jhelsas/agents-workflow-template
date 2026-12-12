@@ -32,7 +32,7 @@ python3 tools/protocol_guards.py --guard lf --repo . --invocation "$*"
 
 set +e
 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. \
-  python -B -m pytest "$@" -o cache_dir=.pytest_cache
+  python3 -B -m pytest "$@" -o cache_dir=.pytest_cache
 RC=$?
 set -e
 if [ "$RC" -eq "$FAILED_RC" ]; then

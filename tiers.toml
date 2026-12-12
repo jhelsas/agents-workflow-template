@@ -1,0 +1,25 @@
+# Tier -> model map. The ONLY place a model identifier is written.
+
+The manual, the charters and the channel formats name a **tier symbol**
+(`fast`, `mid`, `strong`, `frontier`), never a model id: a slot in protocol
+prose is filled with a symbol, so following the documentation cannot write a
+vendor or model identifier into the manual (`AGENTS.md` §2.8, Hazard 1).
+
+Fill one line per tier at adoption. `bin/tw-sweep --check agnosticism` fails
+when a model assignment appears in any other file, and when this table is
+missing a tier.
+
+[tiers]
+# Replace "unset" with the id your host serves this tier with.
+fast = "unset"
+mid = "unset"
+strong = "unset"
+frontier = "unset"
+
+[effort]
+# Reasoning effort pinned per tier (`AGENTS.md` §2.8 rule 8). If your host
+# exposes no effort control, record the default it applied instead.
+fast = "low"
+mid = "medium"
+strong = "high"
+frontier = "high"

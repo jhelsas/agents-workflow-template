@@ -2,7 +2,7 @@
 
 > **Owner:** `planner` (`tools/ownership_map.py`). Append-only register of
 > deferred milestones, parked todos, and deliberate write-offs. Active work
-> lives in [`workspace/planner/SPEC.md`](../SPEC.md); untested ideas live in
+> lives in [`workspace/planner/SPEC.md`](SPEC.md); untested ideas live in
 > [`workspace/test-creator/IDEAS.md`](../test-creator/IDEAS.md) and the **archival**
 > [`workspace/advisor/IDEAS.md`](../advisor/IDEAS.md) (retired seat — cite only).
 >

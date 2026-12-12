@@ -61,7 +61,7 @@ Later goals must never weaken earlier ones.
 |---|---|
 | Operating protocol | [AGENTS.md](../../AGENTS.md) |
 | Active milestones | [SPEC.md](SPEC.md) |
-| Frozen acceptance gates | [GATE_MANIFEST.md](../gates/GATE_MANIFEST.md) |
+| Frozen acceptance gates | [GATE_MANIFEST.md](../../gates/GATE_MANIFEST.md) |
 | Gate verdicts index | [REVIEW_LOG.md](../orchestrator/REVIEW_LOG.md) |
 | Orchestrator ledger | [ORCHESTRATOR_LOG.md](../orchestrator/LOG.md) |
 | Worker handoffs | [WORKER_LOG.md](../worker/LOG.md) |
@@ -72,9 +72,27 @@ Later goals must never weaken earlier ones.
 
 ```bash
 bin/tw-suite        # full-suite pre-commit gate (baseline: {{N}} passing)
-bin/tw-test <node>  # targeted test run (env prefix + --lf guard)
+bin/tw-test <target>  # targeted test run (env prefix + --lf guard)
 ```
 
 ## 8. Housekeeping State ({{DATE}})
 
 {{Channel sizes vs. ~50k-token threshold, scheduled compactions, and open items.}}
+
+## 9. Appended Corrections (this channel is append-only)
+
+A correction is an appended line; the superseded text above is left in place
+until the next compaction checkpoints it (`AGENTS.md` §2.6, §2.13).
+
+- **{{DATE}} — channel ownership of the math ledger.** The §4 row above names
+  `math-reviewer` beside `workspace/math-reviewer/MATH-REVIEW.md`. The owner is
+  **`orchestrator`** (`AGENTS.md` §2.8 rule 2, `tools/ownership_map.py`): in
+  direct-call mode the orchestrator is that ledger's single writer and lands
+  each verdict under `workspace/math-reviewer/` verbatim. A `MATH-REVIEW.md`
+  entry authored by the gate seat is a verdict text the orchestrator lands, not
+  a write the seat makes.
+- **{{DATE}} — what `docs/` is.** The §3 row above calls `docs/` "append-only
+  inter-agent channels". `docs/` is the project's own user-facing
+  documentation: it is not harness state, it is not append-only, and deleting
+  the coordination layer leaves it untouched (`AGENTS.md` §2.0). The channels
+  are the `workspace/` rows of §4 here and of `AGENTS.md` §2.8 rule 2.

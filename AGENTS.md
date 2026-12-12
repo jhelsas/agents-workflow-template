@@ -19,8 +19,9 @@ The following execution loop governs milestone-driven implementation work.
 >
 > **CRITICAL RULES OF EXECUTION:**
 > 1. **No Unscoped Context:** Unscoped repository-wide reading during task
->    execution is forbidden — but **bounded invariant sweeps are required** at
->    milestone boundaries (§2.8 rule 9) over the milestone's module set.
+>    execution is forbidden — but a **bounded invariant sweep is required** at
+>    every milestone boundary over the milestone's module set (Part 3 rule 8:
+>    one command, `bin/tw-sweep`, exit `0` required).
 > 2. **JIT File Reading:** Read only files explicitly assigned to the active
 >    milestone in `workspace/planner/SPEC.md`, the milestone's frozen gate
 >    under `gates/`, or files named in a stack trace.
@@ -178,12 +179,19 @@ verified commits; the active round remains verbatim.
 ### 2.2 Environment wrappers
 
 Never type environment prefixes or raw test commands by hand. Use the wrappers
-in `bin/` (adapted once at project adoption):
+in `bin/` (adapted once at project adoption). Every wrapper is `bash` over
+`python3`; one interpreter name is used throughout, and the bare `python` is
+never invoked. The requirements — interpreter, runner, shell, utilities,
+version control, platform capability — are declared once at adoption in the
+project's own docs, and `bin/tw-sweep --check prereqs` fails when a wrapper
+invokes something that is not declared:
 
 - `bin/tw-test <target>` — targeted tests with pinned environment + `--lf` guard.
 - `bin/tw-suite` — full test suite for the pre-commit gate (§2.3).
+- `bin/tw-gates [--expect-class]` — the frozen corpus, run at its declared class (§2.16).
+- `bin/tw-sweep [--check NAME]` — the bounded invariant sweep (Part 3 rule 8).
 - `bin/tw-commit "<message>" "<role(model)>"` — guarded commit wrapper (§2.5, §2.15).
-- `bin/tw-review-diff <rev-range> [criteria.md]` — diff-only adjudication packet.
+- `bin/tw-review-diff <rev-range> [criteria-file]` — diff-only adjudication packet.
 
 ### 2.3 Full-suite pre-commit gate (code-touch scope)
 
@@ -277,14 +285,27 @@ TW_COMMIT_PATHS=/tmp/my_paths.txt bin/tw-commit "<message>" "<role>(<model>)"
 
 - The second argument (`<role>(<model>)`) is **required**; roleless calls fail
   closed before git runs.
+- `<role>` is a registered role name — an unregistered label is refused rather
+  than ranked at zero (§2.10 rule 1a). `<model>` is the **tier symbol** for that
+  role (`fast`, `mid`, `strong`, `frontier`; the id lives only in `tiers.toml`)
+  or a dated tag. A human owner committing under their own authority writes
+  `owner(human)` — the owner is a registered seat, so the same two trailers
+  apply and nothing special-cases it.
 - Every commit carries both a `Role: <role>(<model>)` body line and a matching
   `Co-authored-by: <host> <role>(<model>)` trailer, cross-checked by
-  `guard_commit_trailer`.
+  `guard_commit_trailer`. The trailer is a **provenance record**: it names who
+  authored the change on which host, and it is not expected to be parsed by a
+  host as a co-authorship claim (the key is validated end to end and is not
+  changed to match one host's parser).
 - Whenever multiple sessions may share the working tree, set `TW_COMMIT_PATHS`
   to a file listing the exact repo-relative paths owned by this commit.
   `bin/tw-commit` validates the claim via `guard_staged_scope` and commits with
   `git commit --only -- <paths>`, leaving other sessions' staged index entries
   untouched.
+- The other environment knobs — `TW_OWNERSHIP`, `TW_COMPACTION`,
+  `TW_GUARDS_BYPASS`, `TW_LOCK_FILE`, `TW_PACKET_MANIFEST` — are documented with
+  their required companions and exit behaviour in §2.15; none of them is
+  discovered from the source at commit time.
 
 ### 2.6 Required `SPEC.md` format and decomposition norm
 
@@ -309,6 +330,13 @@ modified. The commit guard enforces this as an unchanged byte prefix, so an
 in-place edit of the status — or an insertion between two existing lines — is
 refused. The same holds for a situation report: a re-dated `STATE.md` is an
 appended dated line, never a rewritten header.
+
+The `<...>` forms in that template are **entry-format examples**, not adoption
+parameters: you fill them by writing a milestone, never by configuring the tree.
+The adoption parameters are the slots your tree fills once at adoption (the
+template's adoption guide tabulates them), and
+`bin/tw-sweep --check placeholders` checks both directions while the tree is
+still a template (a dead row and an undocumented slot are both failures).
 
 For implementation, wiring, or measurement milestones, the planner must include
 an ordered task decomposition (`Task N.1`, `Task N.2`, ...) specifying where
@@ -395,8 +423,12 @@ Rules for all agents:
    volatile content for KV-cache reuse.
 8. **Explicit reasoning-effort pinning:** Pin reasoning effort per role in your
    host configuration (`low`/`medium` for routine execution and coordination,
-   `high` for planning, gate authorship, adjudication, and mathematical review)
-   instead of relying on unbounded provider defaults.
+   `high` for planning, gate authorship, adjudication, and mathematical review),
+   and record the pinned value in `tiers.toml`'s `[effort]` table. If your host
+   exposes no effort control, record the equivalent setting it applied — the
+   default you got — in the same table. The pin is an instruction you follow and
+   a value you record; no mechanism here can enforce a host's control, and
+   nothing claims to.
 9. **Diff-scoped escalation:** Route core numerical/mathematical diffs (edits
    to update rules, numeric floors/tolerances, comparison branches, or default
    constants) to the `math-reviewer` direct-call gate. Do not escalate pure
@@ -523,6 +555,19 @@ boundary, pinned by the hermetic suite `tests/test_protocol_guards.py`:
 | `review-diff` | `bin/tw-review-diff` | Packaging-time diff + criteria boundary for adjudication packets |
 | `lf` | `bin/tw-test` | `--lf` gated on recorded `.tw_last_failure` marker (inert without `--lf`) |
 
+**Every environment knob the guards read, in one place.** None of these is
+discovered from the source at commit time, and none is a permission grant:
+
+| Variable | Form | Effect | Fails closed when |
+|---|---|---|---|
+| `TW_COMMIT_PATHS` | a file: one repo-relative path per line, blank lines and `#` comments ignored, last line may omit the newline | `bin/tw-commit` validates the claim and commits `--only -- <paths>` | the claim is empty, names a phantom or a half-rename, or cannot be parsed (§2.10 rule 3) |
+| `TW_OWNERSHIP=1` | with non-empty `TW_OWNERSHIP_REASON` | authorises an equal-or-lower-rank crossing; append logged | the reason is empty |
+| `TW_COMPACTION=1` | with non-empty `TW_COMPACTION_REASON` | §2.13 rewrite of a compaction-eligible channel; append logged | the channel is not on the eligible list (§2.13) |
+| `TW_GUARDS_BYPASS` | comma-separated guard names | skips the named guards; append logged | a name that is not a guard |
+| `TW_LOCK_FILE` | a path (adoption default `.tw_lock.tsv`), host-local and uncommitted; each non-empty line is `<role><TAB><repo-relative path>` | `guard_ownership` refuses a **SHARED** path claimed there by another role | the file is unreadable or malformed — an unreadable lock is never read as "no claim" |
+| `TW_PACKET_MANIFEST` | a JSON object `{repo-relative path: sha256}` | `guard_packet_hash` verifies the staged blobs; inert when unset | the manifest is unreadable or a hash drifts |
+| `TW_AGENT_HOST` | a short host label (default `agent`) | the host field of the `Co-authored-by:` trailer | — |
+
 **Scope:** Guards provide wrapper-level **accident detection**, not security
 authorization. Exit `0` = pass or inert; exit `2` = violation or unknown guard
 name (fail-closed). Escape hatches (`TW_GUARDS_BYPASS`, `TW_COMPACTION`,
@@ -581,13 +626,16 @@ placeholders (§2.8).
   `consume` is the only writer of `status`. The archive keeps the generated state
   unchanged, and agreement from then on means envelope equality with `status`
   excluded.
-- **The one-way law constrains where the writer lives.** The archive writer must
-  be a script **inside `workspace/`** — e.g.
-  `workspace/<orchestrator-role>/archive_payload.py`, with its `check_*`-named
-  self-check beside it. A root file (`tools/`, `bin/`, `tests/`) **may not**
-  import or open anything under `workspace/` (§2.0), so putting the writer in
-  `tools/` breaks the deletion invariant: deleting `workspace/` would leave a
-  root script that cannot run. The permitted direction is the reverse — a
+- **The one-way law constrains where the writer lives.** The archive writer is
+  `workspace/orchestrator/archive_payload.py` with its `check_*`-named
+  `check_archive_payload.py` beside it. The path is a **constant**, not a
+  parameter: both scripts hardcode that directory because the orchestrator is
+  the seat that holds the archive, and a "configure the orchestrator's
+  directory" slot would be a knob no code reads (Hazard 8). A root file
+  (`tools/`, `bin/`, `tests/`) **may not** import or open anything under
+  `workspace/` (§2.0), so putting the writer in `tools/` breaks the deletion
+  invariant: deleting `workspace/` would leave a root script that cannot run.
+  The permitted direction is the reverse — a
   `workspace/` script reads root state and writes **only inside its own owner's
   subtree** — and a `check_*`-named self-check is never collected by a
   `tests/`-scoped suite.
@@ -865,6 +913,17 @@ future session should follow — it is not a rule until it lands in `AGENTS.md`.
 5. **Verify before committing** (`bin/tw-suite` + measured behavioral check).
 6. **Clean up temporary files** at the end of every task.
 7. **Monitor long runs via log files**, never relying on live interactive reads.
+8. **Bounded invariant sweep at every milestone boundary.** Before a milestone
+   hands off, run `bin/tw-sweep` and require **exit `0`**. Scope: the whole
+   tracked tree, because the contract it checks is cross-cutting — links and
+   `§` references resolve, the folder map equals the inventory, no adoption
+   parameter is dead or undocumented, every invoked binary is declared, the
+   tier map has one home, the usage strings agree, and this procedure itself is
+   present. `--repo` and `--pending` are the only scope arguments. The sweep is
+   killable, not ceremonial: inject a broken link, an undeclared binary, an
+   undocumented slot or a stale map row and it exits `2` with a named cause. A
+   sweep whose checks can be turned off is not a sweep, and a prose ritual that
+   no command runs is what this rule replaced.
 
 ---
 
@@ -873,8 +932,10 @@ future session should follow — it is not a rule until it lands in `AGENTS.md`.
 ```bash
 bin/tw-suite                                    # full-suite pre-commit gate
 bin/tw-test <target>                            # targeted test (env + --lf guard)
-TW_COMMIT_PATHS=/tmp/p.txt bin/tw-commit "<msg>" "<role(model)>"
-bin/tw-review-diff <rev-range> [criteria.md]    # diff-only adjudication packet
+bin/tw-gates [--expect-class]                   # frozen corpus, at its declared class
+bin/tw-sweep                                    # bounded invariant sweep (Part 3 rule 8)
+TW_COMMIT_PATHS=/tmp/p.txt bin/tw-commit "<message>" "<role(model)>"
+bin/tw-review-diff <rev-range> [criteria-file]  # diff-only adjudication packet
 python3 tools/protocol_guards.py --guard ping   # guard wiring smoke check
 
 # Cold-start read order:
