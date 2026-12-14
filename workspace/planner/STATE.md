@@ -1,98 +1,155 @@
-# State of the Project — {{PROJECT}}
+# STATE.md — Situation Report
 
-**Date:** {{DATE}} *(re-dated at every compaction checkpoint, `AGENTS.md §2.13`)*
-**Branch:** `{{branch}}`
-**Audience:** Any agent or human picking this repository up cold. Read this
-first, then follow the pointers.
+> **Owner:** `planner`. **Append-only sections:** a correction in an append-only
+> section is an appended dated line, never a rewritten header. Sections 2, 5, 7,
+> and 8 are the one narrow in-place refresh exception (`AGENTS.md`, Part 7): a
+> refresh replaces only that section's current value in place and appends a dated
+> re-dating line in section 9 naming the refreshed section and its new source,
+> which is retained as the dated record. Every other section is append-only. This
+> file is not compaction-eligible and stays as written outside those refreshable
+> sections; only closed rounds in `workspace/planner/SPEC.md` and closed index
+> entries in `workspace/orchestrator/REVIEW_LOG.md` are eligible for compaction
+> (`AGENTS.md`, Part 7).
+> **Audience:** whoever picks this repository up cold. Read this first; it points
+> at everything else.
+>
+> **This is a schema, not a report.** Fields ship as double-brace adoption
+> parameters and `<...>` entry examples.
 
 ---
 
-> **Provenance notice:** Verify commit provenance (`AGENTS.md` Hazard 2) before
-> citing any quantitative figure.
+## 1. Identity and priority order
 
-## 1. Project Identity and Priority Ladder
+`{{PROJECT}}` — `{{ONE_LINER}}`. Goals in priority order:
 
-{{ONE_LINER}}. Goals in priority order:
+1. `<goal 1>`
+2. `<goal 2>`
+3. `<goal 3>`
 
-1. **{{Goal 1 — e.g., correctness and reproducibility}}**
-2. **{{Goal 2}}**
-3. **{{Goal 3}}**
+A later goal never weakens an earlier one.
 
-Later goals must never weaken earlier ones.
+- **Adopted:** `{{DATE}}`
+- **Default branch:** `{{branch}}`
 
-## 2. Current Standing ({{DATE}})
+---
 
-- **Headline standing claim:** {{claim with artifact & commit provenance}}
-- **Key findings:** {{3–6 concise bullet points, each citing commit/artifact}}
-- **Active research modules (`AGENTS.md §2.18`):** {{list R1–R4 enabled, or none}}
+## 2. Current standing
 
-## 3. Repository Structure
+Refreshable current-value section.
+
+- **Headline claim:** `<the claim, with the artifact and revision that support it>`
+- **Findings:** `<three to six lines, each citing an artifact and a revision>`
+- **Optional modules in use:** `<the ones enabled, or none>`
+- **Optional seats staffed:** `<none | theorist | math reviewer | both>`; a tier value of `unset` staffs no seat, and an optional seat is live only when listed here.
+- **Open risks:** `<what could invalidate the headline claim>`
+
+---
+
+## 3. Repository layout
 
 | Path | Contents |
 |---|---|
-| `{{package}}/` | Core implementation |
-| `tests/` | Permanent test suite (baseline verified via `bin/tw-suite`) |
-| `gates/` | Frozen pre-execution acceptance gates (`gates/GATE_MANIFEST.md`) |
-| `tools/` | Runtime protocol guards & ownership map |
-| `roles/` | Canonical host-neutral role definitions and direct-call rubrics |
-| `docs/` | Append-only inter-agent channels, specs, reports, theorist notes |
-| `bin/` | Workflow wrappers (`tw-test`, `tw-suite`, `tw-commit`, `tw-review-diff`) |
+| `<your-package>/` | the project's implementation |
+| `tests/` | the permanent test suite (see `tests/README.md`) |
+| `gates/` | frozen acceptance gates (see `gates/GATE_MANIFEST.md`) |
+| `docs/` | the project's own documentation (see `docs/README.md`) |
+| `roles/` | role charters and direct-call rubrics |
+| `workspace/` | the coordination layer — this file lives here |
+| `bin/` *(optional)* | the project's wrappers, if it implements them |
+| `tools/` *(optional)* | the project's checks and ownership map, if it implements them |
 
-## 4. Inter-Agent Channels (`AGENTS.md §2.8 rule 2`)
+---
 
-| Channel | Owner |
+## 4. Channels and their writers
+
+| Channel | Writer |
 |---|---|
-| `workspace/planner/SPEC.md` / `workspace/planner/STATE.md` / `workspace/planner/BACKLOG.md` | `planner` |
-| `workspace/orchestrator/LOG.md` / `workspace/orchestrator/REVIEW_LOG.md` | `orchestrator` |
+| `workspace/planner/SPEC.md`, `workspace/planner/STATE.md`, `workspace/planner/BACKLOG.md` | `planner` |
+| `workspace/orchestrator/LOG.md`, `workspace/orchestrator/REVIEW_LOG.md`, `workspace/orchestrator/REGISTRY.md`, `workspace/orchestrator/payload/` | `orchestrator` |
 | `workspace/worker/LOG.md` | `worker` |
-| `workspace/test-creator/IDEAS.md` / `gates/` | `test-creator` |
-| `workspace/advisor/NOTES.md` / `workspace/advisor/IDEAS.md` | `advisor` *(retired — archival record, cite only)* |
-| `workspace/theorist/` | `theorist` *(optional)* |
-| `workspace/math-reviewer/MATH-REVIEW.md` | `math-reviewer` *(optional)* |
-| `workspace/owner/INVARIANTS.md` | owner-approved |
+| `workspace/test-creator/IDEAS.md` | `test-creator` |
+| `gates/` | `test-creator` for candidate trees; `orchestrator` is the sole post-PASS appender of `gates/GATE_MANIFEST.md` |
+| `AGENTS.md`, `roles/`, `tiers.toml` | owner; the planner may propose, never write, protocol changes |
+| distribution-root `README` and `MIGRATION` documents | owner (distribution documentation; never project seeds) |
+| project-created wrapper and guard paths named in `workspace/orchestrator/payload/README.md`, heading `Wrapper and Guard Contract` | owner, or a worker only when a milestone names the path |
+| `<your-package>/`, `tests/`, `docs/` | worker, only when the milestone names the path |
+| `workspace/theorist/` *(optional)* | `theorist` |
+| `workspace/owner/INVARIANTS.md` | the owner |
+| `workspace/_shared/reports/` | any role |
+| `workspace/_archive/` | the owner |
+| `workspace/plan-reviewer/`, `workspace/test-validator/`, `workspace/diff-adjudicator/`, `workspace/math-reviewer/`, `workspace/interpretation/` | `orchestrator` lands each verdict verbatim |
+| the project incident register | the owner named for it here, in section 4 |
 
-## 5. Active Work
+Reading any `workspace/<role>/` subtree is open to every role; writing it is
+not. Reading grants no scope and endorses nothing.
 
-{{Active round in `workspace/planner/SPEC.md`, current milestone status, and next decision point.}}
+**Project incident register:** the project names its incident register and its
+owner here; until it does, dated reports in `workspace/_shared/reports/` are the
+interim incident register.
 
-## 6. Quick Pointers
+---
 
-| Question | Location |
+## 5. Active work
+
+Refreshable current-value section.
+
+`<the active round in workspace/planner/SPEC.md, the milestone in flight, and
+the next decision point>`
+
+---
+
+## 6. Pointers
+
+| Question | Answer |
 |---|---|
-| Operating protocol | [AGENTS.md](../../AGENTS.md) |
-| Active milestones | [SPEC.md](SPEC.md) |
-| Frozen acceptance gates | [GATE_MANIFEST.md](../../gates/GATE_MANIFEST.md) |
-| Gate verdicts index | [REVIEW_LOG.md](../orchestrator/REVIEW_LOG.md) |
-| Orchestrator ledger | [ORCHESTRATOR_LOG.md](../orchestrator/LOG.md) |
-| Worker handoffs | [WORKER_LOG.md](../worker/LOG.md) |
-| Deferred & written-off items | [BACKLOG.md](BACKLOG.md) |
-| Executable contracts | [INVARIANTS.md](../owner/INVARIANTS.md) |
+| How the chain runs | `AGENTS.md` |
+| What is in flight | `workspace/planner/SPEC.md` |
+| What is frozen | `gates/GATE_MANIFEST.md` |
+| What each gate said | `workspace/orchestrator/REVIEW_LOG.md` |
+| What the orchestrator did | `workspace/orchestrator/LOG.md` |
+| What the worker handed over | `workspace/worker/LOG.md` |
+| What is deferred or written off | `workspace/planner/BACKLOG.md` |
 
-## 7. Running Tests and Commands
+---
 
-```bash
-bin/tw-suite        # full-suite pre-commit gate (baseline: {{N}} passing)
-bin/tw-test <target>  # targeted test run (env prefix + --lf guard)
-```
+## 7. Commands
 
-## 8. Housekeeping State ({{DATE}})
+Refreshable current-value section.
 
-{{Channel sizes vs. ~50k-token threshold, scheduled compactions, and open items.}}
+| Purpose | Command |
+|---|---|
+| one target | `{{TEST_CMD}} <target>` |
+| everything, before a commit | `{{SUITE_CMD}}` |
+| commit with the required trailers | `<your-commit-command> "<message>"` |
 
-## 9. Appended Corrections (this channel is append-only)
+The targeted command is {{TEST_CMD}}; the whole-suite command is {{SUITE_CMD}}.
 
-A correction is an appended line; the superseded text above is left in place
-until the next compaction checkpoints it (`AGENTS.md` §2.6, §2.13).
+The skeleton ships none of these. A project that implements wrappers records
+the platform and contract in its own records.
 
-- **{{DATE}} — channel ownership of the math ledger.** The §4 row above names
-  `math-reviewer` beside `workspace/math-reviewer/MATH-REVIEW.md`. The owner is
-  **`orchestrator`** (`AGENTS.md` §2.8 rule 2, `tools/ownership_map.py`): in
-  direct-call mode the orchestrator is that ledger's single writer and lands
-  each verdict under `workspace/math-reviewer/` verbatim. A `MATH-REVIEW.md`
-  entry authored by the gate seat is a verdict text the orchestrator lands, not
-  a write the seat makes.
-- **{{DATE}} — what `docs/` is.** The §3 row above calls `docs/` "append-only
-  inter-agent channels". `docs/` is the project's own user-facing
-  documentation: it is not harness state, it is not append-only, and deleting
-  the coordination layer leaves it untouched (`AGENTS.md` §2.0). The channels
-  are the `workspace/` rows of §4 here and of `AGENTS.md` §2.8 rule 2.
+**Runner mapping.** This project is a Git repository with an automated check
+runner. Map the runner's terminology here: `--lf` is the recorded last-failure
+selector of `{{TEST_CMD}}`, `discovery` is the runner's collection pass, and a
+node is one collected check. When a project runner has no last-failure flag,
+record the failing target explicitly.
+
+---
+
+## 8. Housekeeping
+
+Refreshable current-value section.
+
+`<open housekeeping items and channel sizes; whether any eligible channel —
+closed rounds in workspace/planner/SPEC.md or closed index entries in
+workspace/orchestrator/REVIEW_LOG.md — is nearing about 50k tokens>`
+
+---
+
+## 9. Appended corrections
+
+A correction in an append-only section is an appended line; the superseded
+text above stays in place. A refresh of a refreshable current-value section
+(2, 5, 7, or 8) replaces that section's current value in place and appends a
+dated re-dating line here naming the refreshed section and its new source.
+
+- `<YYYY-MM-DD>` — `<what was corrected, and what showed it was wrong>`.

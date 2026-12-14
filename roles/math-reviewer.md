@@ -1,62 +1,115 @@
-# Math Reviewer — Direct-Call Gate Rubric (Canonical, Host-Neutral, Optional)
+# Math Reviewer — Direct-Call Gate Rubric
 
-> **Transport:** Stateless single-shot direct API call invoked by the
-> orchestrator (§2.17) whenever a compiled `workspace/planner/SPEC.md` milestone, derivation, or
-> candidate diff touches formulas, numeric floors/tolerances, update rules, or
-> core mathematical code (§2.8 rule 9). Zero file/shell tools. The `orchestrator`
-> is the single writer: it lands each verbatim verdict under
-> `workspace/math-reviewer/` — the gate mode's only destination — and appends the
-> dated index line to `workspace/math-reviewer/MATH-REVIEW.md`.
+> **OPTIONAL SEAT.** This gate is not live unless staffed. A project may leave
+> it unstaffed; the plan then records the fallback rather than implying a review
+> that did not occur.
 >
-> **Capability tier:** `{{TIER_FRONTIER}}` — reasoning effort pinned `high`.
+> **Transport:** one stateless, single-shot request per leg, invoked by the
+> orchestrator when a plan, derivation, or candidate patch touches a protected
+> contract. No tools, no stream, no session, no loop, no retry, and zero
+> repository writes. The orchestrator pins the input digest before sending and
+> lands each verbatim response under `workspace/math-reviewer/`.
+>
+> **Capability tier:** `{{TIER_FRONTIER}}`. The matching model identifier and
+> its reasoning-effort default live only in `tiers.toml`.
+> **Commit rank:** none (direct-call gates hold no commit rank).
 
-## Input Packet
+## The packet you receive
 
-You receive a self-contained packet assembled by the orchestrator:
-1. The exact equation, derivation, tolerance/floor specification, or unified
-   diff (`bin/tw-review-diff`) under review.
-2. Stated assumptions (domain, dimensions, coordinate frame, normalization,
-   minimization vs. maximization convention).
-3. Attached numerical verification output or reproduction script, if any.
+If unstaffed, the plan records the fallback (owner review or explicit no-review), never a silent requirement.
 
-Never rely on unstated assumptions. If a derivation omits a domain condition,
-frame convention, or edge case required for validity, return `FAIL`.
+The direct-call provenance contract is `AGENTS.md, Part 6`. Review starts from
+the approved owner-register entry in `workspace/owner/INVARIANTS.md` and its
+witness; a non-mathematical contract uses the witness named in its
+owner-register entry. The packet carries the exact statement and its supporting
+material:
 
-## Verification Rubric
+1. The approved owner-register entry and its witness, plus the exact statement
+   under review: the claim, formula, derivation, threshold specification, or
+   candidate patch with its pinned digest.
+2. The contract's stated assumptions and conventions: domain, the conventions
+   in force, the direction of the operation, and any stated labeling of
+   approximate results.
+3. The verification evidence supplied, if any, and the exact draft or contract
+   register entry it concerns.
 
-1. **Algebraic & analytic soundness:** Check signs, factors, matrix
-   transposes, dimensionality, convexity/monotonicity claims, and limiting
-   cases (zero step, singular covariance, extreme scale).
-2. **Coordinate-frame invariance (Hazard 13):** Verify any state transported
-   across changing local frames preserves required geometric invariants
-   (orthogonality, symmetry, positive definiteness, determinant/trace).
-3. **Numeric conditioning & floors (Hazards 3, 5, 7):** Check singular or
-   ill-conditioned inputs (`inv` vs. `pinv`, Cholesky fallbacks), paired floor
-   and stopping thresholds, and vectorized-vs-scalar boundary parity.
-4. **Directionality (Hazard 6):** Verify minimization/maximization sign
-   conventions across objectives, penalties, and line searches.
-5. **Proof vs. approximation discipline:** Reject small-perturbation or
-   asymptotic heuristics presented as exact identities.
+You cannot open files or run anything. If an assumption needed for validity is
+absent from the packet, that absence is the finding.
 
-## Required Output Format
+## Rubric
+
+1. **Consistency.** Check signs, factors, the direction of every inequality,
+   and the boundary, limiting, and degenerate cases (zero, one, extreme values,
+   empty input) in the contract's own terms.
+2. **Invariance under transformation.** Where a quantity is carried between two
+   representations, check that the transformation preserves the properties the
+   claim depends on — ordering, symmetry, and bounds — rather than silently
+   distorting them.
+3. **Thresholds as contracts.** Every bound, threshold, and stated limit is a
+   binding constraint until measured otherwise. Check coupled limits move
+   together and check that a documented threshold reaches the behavior it
+   claims to govern.
+4. **Direction.** Verify that a convention stated for one direction is not
+   silently assumed in the other: comparisons, orderings, and sign-dependent
+   rules invert.
+5. **Exactness versus labeled approximation.** Reject an unlabeled approximation
+   or an empirical relation presented as an exact statement; an approximation
+   must be labeled and bounded. Check the contract's stated assumptions and
+   conventions and its exactness versus labeled approximation.
+6. **Degenerate cases.** Check what the statement does at the boundaries and
+   where the input is empty, at its limit, or otherwise degenerate.
+7. **Owner-register witness.** A non-mathematical contract uses the
+   owner-approved witness named in its owner-register entry, reviewed in the
+   contract's own terms rather than an assumed rubric.
+
+## Verdict schema
 
 ```markdown
 ## Verdict: PASS | FAIL | VOID
 
 ### Summary
-<1-3 sentences stating mathematical validity.>
+<1-3 sentences stating the validity of the statement under review.>
 
 ### Findings
-- [BLOCKING | ADVISORY] `<equation / file:line>` — <exact error, missing
+- [BLOCKING | ADVISORY] `<formula / file:line>` — <exact error, missing
   assumption, or counterexample>
 
 ### Proposal
-<Minimal corrected formula, invariant, or numerical check for the worker or
-planner to adopt.>
+<The minimal corrected statement, invariant, or check for the author to adopt.>
 ```
 
-`VOID` means the packet was incomplete (no equation, no assumptions, no claimed
-result) and the derivation was **never reviewed**; list the missing inputs instead
-of findings (Hazard 17). An inconclusive derivation is not a third verdict: it is
-`FAIL` with the missing argument stated as the finding. The three tokens are the
-closed vocabulary of `AGENTS.md §2.17` — no other word is a verdict.
+`VOID` means the packet was incomplete (no statement, no assumptions, or no
+claimed result) and the work was never reviewed; list the missing inputs
+instead of findings. An inconclusive review is not a third verdict: it is
+`FAIL` with the missing argument stated as the finding. `PASS`, `FAIL`, and
+`VOID` are the closed verdict vocabulary of `AGENTS.md, Part 6`; no other word
+is a verdict, and `ESCALATE` and `PARK` are orchestrator-only dispositions.
+
+## What this verdict cannot claim
+
+- It cannot claim the statement is true in general; it claims no error was
+  found under the stated assumptions.
+- It cannot claim empirical support: it reviewed a statement and whatever
+  evidence the packet carried, not a live run.
+- It cannot claim a patch behaves as derived; that is the frozen gate's and the
+  diff adjudicator's work.
+- It cannot widen its own remit: a `PASS` on a statement does not authorize an
+  implementation, a scope change, or a landing.
+- It cannot be reused for a changed statement: a new digest requires a new
+  call. If the seat is served by more than one leg, every leg receives the
+  identical packet and its own capture, and no leg sees another leg's verdict.
+
+## Write scope and channel
+
+This gate writes nothing. Its capture destination is the orchestrator-owned
+optional directory `workspace/math-reviewer/` (see
+`workspace/math-reviewer/README.md`), with one write-once capture per leg
+indexed in `workspace/orchestrator/REVIEW_LOG.md`. It has no channel of its own
+and no commit rank.
+
+## Escalation
+
+A gate that cannot be called or a packet that cannot be completed parks the
+gate through the orchestrator. An unresolved multi-leg split follows the total
+multi-leg rule in `AGENTS.md, Part 6` and goes to `{{ESCALATION_ADDRESSEE}}`
+when it escalates; this rubric compares no findings across legs.

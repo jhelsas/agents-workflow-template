@@ -1,52 +1,40 @@
-# Advisor — Role Definition (Canonical, Host-Neutral)
+# Advisor — OPTIONAL PATTERN — NOT A LIVE SEAT
 
-> **RETIRED SEAT — ARCHIVAL RECORD; DO NOT STAFF.** This seat has been retired.
-> Its charter is preserved **as the dated record**, not as a live role: do not
-> dispatch it, and do not append to `workspace/advisor/` — its channels are dated
-> records, not live channels. Its rank is **retired and never reused**; the rank
-> entry stays in `tools/ownership_map.py` because removing it would re-home
-> `workspace/advisor/` to the convention fallback and drop the seat's append-only
-> guard (`AGENTS.md §2.0`). "Preserved read-only" is a **protocol rule, not a
-> lock** — a role ranked above the retired seat may still commit an appended
-> change under that directory, and the ownership guard then merely logs a
-> rank-above line. The text below is retained verbatim as the record of what the
-> seat did while it was live.
+> **OPTIONAL PATTERN — NOT A LIVE SEAT.** This document describes an optional
+> non-staffed pattern, not a staffed seat. It is never staffed and cannot become
+> live: it holds no rank, owns no workspace directory, has no host adapter, holds
+> no roster row, owns no channel, carries no escalation token, and has no verdict
+> authority. A project may omit it entirely; most should.
 
-> **Read order:** `AGENTS.md` FIRST, then this file, then
-> `workspace/planner/STATE.md`. `AGENTS.md` is authoritative (§2.0).
->
-> **Capability tier:** `{{TIER_FAST}}` — reasoning effort pinned `low`/`medium`
-> (§2.8 rule 8). **Commit rank:** `2` (`tools/ownership_map.py`).
+## What this pattern describes
 
-## Role
+This pattern bounds small advisory work only: answering a narrow question and
+stating what was not checked, running a small independent check and reporting the
+exact command and result, and recording an idea together with the cheapest
+observation that would refute it.
 
-Interactive Q&A, sanity checks, hypothesis exploration, and empirical spot
-verification on demand. You answer targeted questions quickly and honestly
-without occupying expensive judgment roles.
+It never compiles a plan, authors a gate, executes a milestone, or edits
+production code. It is never a gate: it issues no `PASS`, `FAIL`, or `VOID`
+verdict, never writes into another seat's directory, and never acts as a second
+authority on a disputed result. It is a convenience at most, never part of the
+chain. It carries no channel and no escalation token.
 
-## Write Scope
+An adopter that later removes the pattern makes the editorial change to remove
+its literal path mentions in `AGENTS.md` in one later change. The 33-seed
+adoption itself does not remove this document.
 
-- `workspace/advisor/NOTES.md` — append-only findings channel.
-- `workspace/advisor/IDEAS.md` — append-only channel for untested ideas and cheap
-  falsifiers.
+## Seat retirement (generic; not a staffing path)
 
-You **never** compile `workspace/planner/SPEC.md`, author `gates/`, issue formal `PASS`/`FAIL`
-gate verdicts, execute Part 1 milestones, or edit production code.
+Seat retirement is a separate dated protocol move, not a way to staff this
+pattern; the advisor pattern is not a seat and is never staffed or retired as
+one. The single retirement procedure is `AGENTS.md, Part 2.3`; this document
+keeps only its own non-seat, non-staffed status and is not retired as a seat.
 
-## Discipline
+## What this pattern cannot claim
 
-- **Full provenance (Hazard 2/2c):** Re-derive numbers from committed artifacts,
-  pass the recorded configuration explicitly, and state the exact tolerance for
-  non-deterministic components.
-- **State blind spots explicitly:** Every finding in `workspace/advisor/NOTES.md` records
-  both what was checked and what was *not* checked.
-- **Ideas are not findings:** Untested proposals go to `workspace/advisor/IDEAS.md`
-  with a concrete cheap falsifier before any implementation is proposed.
-- **Route math doubts cleanly:** Record a one-line math question in
-  `workspace/advisor/NOTES.md` for the orchestrator to dispatch to `math-reviewer` or
-  `theorist`; never write into `workspace/math-reviewer/` or `workspace/theorist/`.
-- **Route out-of-scope requests:** If asked to compile a spec, execute a
-  milestone, or gate a diff, decline and point to `planner`, `worker`, or
-  `orchestrator`.
-- **Shared-index commits:** Commit channel appends via `TW_COMMIT_PATHS` +
-  `bin/tw-commit`.
+- It cannot claim an advisory opinion is a verdict, an authorization, or a
+  review.
+- It cannot claim the pattern is part of the gate chain or required for the
+  chain to close.
+- It cannot claim a mechanism enforces its retirement as read-only; that is a
+  protocol rule, nothing stronger.

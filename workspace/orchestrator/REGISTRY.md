@@ -1,23 +1,32 @@
-# REGISTRY — Process Findings (Optional)
+# REGISTRY.md — Optional Process-Finding Register
 
-> **Append-only contract.** Owned by `orchestrator` (`tools/ownership_map.py`):
-> entries are appended, never edited after landing; a correction is a new entry
-> that supersedes by id. Not compaction-eligible (`AGENTS.md` §2.13, §2.19).
+> **OPTIONAL.** This optional process registry is not active unless the project
+> enables it. It is not compaction-eligible and grants no authority.
 >
-> **Optional.** Delete this channel (and its row) if your project does not run
-> enough rounds for process defects to recur. It records what the loop has
-> learned about **itself**, not about an artifact under review.
+> **Owner:** `orchestrator`. **Append-only:** a correction is a new entry that
+> supersedes by id.
+>
+> This is a process-finding register only and is not the mandatory incident
+> register; the project incident register is named with its owner in
+> `workspace/planner/STATE.md` section 4.
+>
+> **This is a schema, not a register.** The table below ships empty; no entry
+> ships.
 
-## Entry Format
+---
 
-```text
-### R-NNN — <one-line title>
-- **class:** rule-cannot-fail | claim-exceeds-evidence | packet-defect | identity-drift | scope-smuggle | convergence | evidence-gap
-- **date:** YYYY-MM-DD
-- **symptom:** what was observed
-- **rule it implies:** the sentence a future session should follow
-- **incident:** the concrete case, with the artifact path
-- **status:** open | settled | proposed-to-planner
-```
+## 1. Process-finding schema
 
-No entries are shipped. The first entry is yours.
+| finding id | recorded date | class | channel reference | status |
+|---|---|---|---|---|
+
+The `class` column accepts only this closed vocabulary:
+
+- `rule-drift` — a recorded rule drifted from the shipped instruction layer.
+- `path-drift` — a literal path drifted from the shipped tree.
+- `evidence-gap` — a recorded claim lacks its supporting artifact.
+- `schema-gap` — a channel schema lacks a required field.
+
+The `status` column records whether the finding is open or closed. A finding
+records a process defect only; it grants no authority, creates no verdict, and
+is never a live channel or a compaction-eligible record.

@@ -1,29 +1,28 @@
-# INVARIANTS — Executable Contract Register
+# INVARIANTS.md — Owner-Approved Contract Register
 
-> **Purpose:** Every entry states a contract the implementation is *supposed*
-> to satisfy, paired with an executable witness test. `test-creator` uses this
-> register to author frozen gates (`gates/`); `diff-adjudicator` checks patches
-> against it.
+> **Owner:** the owner. **Append-only. Never compacted.**
 >
-> **Binding rules:**
-> 1. **Contracts, not current behavior:** State the intended mathematical or
->    behavioral law, never whatever the code currently happens to output.
-> 2. **Explicit scope:** Enumerate every mode, module, or code path governed by
->    the invariant (never write vague "all modes" without listing them).
-> 3. **Owner-approved lifecycle:** Entries are added on owner approval and never
->    silently dropped; retirements require a recorded entry in
->    `workspace/orchestrator/REVIEW_LOG.md`.
+> **This is a schema, not a register.** The table ships empty; no entry ships.
 
 ---
 
-## Entry Format
+## 1. Contract-register schema
 
-```markdown
-### INV-{{nnn}}: {{one-line law}}
+| contract | scope | witness | status | evidence |
+|---|---|---|---|---|
 
-- **Contract:** {{exact equation or input/output property}}
-- **Scope:** {{enumerated list of modes / modules / paths}}
-- **Witness:** `tests/test_invariants.py::{{test_name}}` (or frozen gate path)
-- **Status:** unimplemented | partially implemented | implemented
-- **Evidence:** {{incident, derivation, or report that established the contract}}
-```
+The fields mean:
+
+- **contract:** the protected obligation the owner approves.
+- **scope:** the files, behaviors, or decisions the contract covers.
+- **witness:** the check that would detect a violation of the contract.
+- **status:** whether the contract is approved or retired.
+- **evidence:** the dated artifact or record that supports the entry.
+
+An approved entry in this register is the sole protected-contract trigger. The
+entry's witness and evidence name any specialist rubric that gates the contract.
+A non-mathematical contract uses the owner-approved witness its entry names,
+not an assumed math rubric.
+
+An entry is appended by the owner and never rewritten or compacted. A retired
+contract stays in the register as a dated record.
