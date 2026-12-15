@@ -14,8 +14,10 @@ One file per generated delegation payload, at the literal path:
 
 `workspace/orchestrator/payload/<agent-id>/gen-<NN>-<session>.md`
 
-- `<agent-id>` is the delegate's role directory name — the same identifier the
-  payload helper's `--agent-id` option carries.
+- `<agent-id>` is the routing id used in both paths — the role directory name or
+  a `<role>-<lane>` id. The `charter` key names the role charter, and
+  charter/rank/ownership follow the named charter; the same identifier is the
+  one the payload helper's `--agent-id` option carries.
 - `<NN>` is the generation number, zero-padded to two digits. The generation
   number derives from the archive, never from a caller's assertion.
 - `<session>` is the dispatching session's identifier.
@@ -58,6 +60,9 @@ performs no helper command (no consume) and the orchestrator marks the live
 copy's status `active` to `consumed`, recording the transition in
 `workspace/orchestrator/LOG.md` before any task work, while the archive stays
 unchanged at its generated state.
+Consumption is conditional on a recorded successful Step 0 in both modes: a
+non-zero check consumes nothing, starts no task work, and parks the delegation
+for a new generation.
 A `<role>-<lane>` agent id is a routing id only: charter, rank, and ownership
 follow the role charter it names.
 
@@ -68,11 +73,15 @@ follow the role charter it names.
 1. **Pre-dispatch check.** Before dispatch, the archive check for that
    generation exits 0 and the orchestrator records the exact command and exit
    status in `workspace/orchestrator/LOG.md`. A missing or non-zero record means
-   no dispatch.
+   no dispatch. In manual mode the same precondition binds with the equivalent
+   check: before the first dispatch the orchestrator performs the recorded byte
+   and envelope equivalence check between the live copy and the archive and
+   records it with its evidence in `workspace/orchestrator/LOG.md`.
 2. **Delegate step 0.** A delegated session's first action is the helper verify
    and the same archive check for its own envelope; both must exit 0 before any
    task work. Absent, expired, mismatched, already consumed, or disagreeing:
-   stop and report; never improvise scope.
+   stop and report; never improvise scope. A non-zero result starts no task work,
+   leaves the live copy unconsumed, and parks the delegation for a new generation.
 3. **One permitted difference.** The live and archived envelopes are compared
    with only the `status` field excluded. The body and every other envelope
    field must be identical. Only `status` may differ, and only as the live
@@ -88,14 +97,27 @@ follow the role charter it names.
 6. **Manual mode.** Where the payload helper, archive writer, or archive check is
    not yet implemented, equivalent recorded byte and envelope checks replace the
    zero-exit commands until the mechanisms exist; scope verification is never
-   waived, and the recorded checks stay with the dispatch record. In manual mode
-   the orchestrator records the equivalent check and its evidence before dispatch,
-   and the delegate records the equivalent step-0 check before task work. In
-   manual mode the delegate performs no helper command, including no `consume`
-   call; after the delegate records the equivalent step-0 check, the orchestrator
-   marks the live copy's `status` field `active` to `consumed` and records that
-   transition in `workspace/orchestrator/LOG.md` before any task work, and the
-   archive stays unchanged at its generated state.
+   waived, and the recorded checks stay with the dispatch record. The pre-dispatch
+   check (item 1) still binds: before the first dispatch the orchestrator performs
+   its own recorded byte and envelope equivalence check between the live copy and
+   the exclusive-created archive, and records that check with its evidence in
+   `workspace/orchestrator/LOG.md`; this orchestrator-side pre-dispatch check is
+   distinct from the delegate's Step 0 and is never replaced by it, and a missing
+   or non-zero record means no dispatch. In manual mode the orchestrator (or the
+   human committer acting for it) also writes both copies — the live copy and the
+   exclusive-created archive — before dispatch. The delegate's first turn is
+   step-0-only: it performs only the equivalent Step 0 check, reports the result,
+   and stops, and the delegate performs no helper command, including no `consume`
+   call. The orchestrator records that result in `workspace/orchestrator/LOG.md` —
+   the orchestrator is the writer of the delegate's LOG record — marks the live
+   copy consumed, and re-dispatches for task work under the recorded Step 0; this
+   is not a second verification. Only a recorded Step 0 check that exited zero
+   reaches that transition: a reported live/archive mismatch — at the
+   orchestrator's pre-dispatch check or at the delegate's Step 0 — or any other
+   non-zero Step 0 result leaves the live copy unconsumed, starts no task work,
+   and parks the delegation for a new generation. In manual mode that recorded
+   orchestrator transition is the only writer of the live copy's `status` field,
+   and the archive stays unchanged at its generated state.
 
 ---
 
@@ -103,7 +125,9 @@ follow the role charter it names.
 
 Every role may read this archive, including payloads aimed at another role.
 Reading grants no scope: authorization binds at the delegate's step-0 check,
-never at read time.
+never at read time. Writes are channel-owner-only: channel ownership is absolute,
+rank never widens a write scope, and the hatch applies only to owner-ranked or
+frozen paths.
 
 ---
 
@@ -111,27 +135,38 @@ never at read time.
 
 No executable wrapper, guard, archive helper, or test ships with this skeleton.
 Before the first gated delegation, the project must implement the obligations below
-or record in this section that the mechanism is unavailable; an unavailable mechanism
-is not mechanically enforced. Project-created paths use angle-bracket forms and are
-not skeleton files.
+or record in the implementation and platform record of this file that the mechanism
+is unavailable; an unavailable mechanism is not mechanically enforced. Project-created
+paths use angle-bracket forms and are not skeleton files.
 
 1. **Targeted and suite runners.** `<your-test-command> <target>` runs only the named
    target. `<your-suite-command>` runs the whole suite before a code handoff. The
    targeted runner records a last-failure marker bound to the canonical checkout and
    target selection; `--lf` refuses without that marker and clears only on the same
-   selection passing. The suite command never substitutes for the targeted loop.
+   selection passing. `--lf` is the runner idiom to map to the project runner's own
+   last-failure selection — the mapped idiom, not a mandatory switch; where a
+   selector exists, re-run the recorded failing target with
+   `<your-test-command> --lf <target>`, otherwise re-issue the explicit recorded
+   target. The suite command never substitutes for the targeted loop.
 2. **Gate runner.** `<your-gate-runner>` reads the frozen manifest, re-hashes every
    gate file, refuses a mismatch, and runs the exact declared command. It distinguishes
    `RED-first` from `GREEN-baseline`; a collection or import error is not a RED
-   baseline.
+   baseline. The gate runner is manifest-scoped: only the manifest's frozen
+   generation paths are collected, and non-manifest generation paths are records,
+   never live checks.
 3. **Commit wrapper.** `<your-commit-command>` requires the `Role:` body line and the
    declared co-authorship trailer, cross-checks the authoring identity, and commits only
    the paths claimed for that artifact. A missing or mismatched claim fails closed.
 4. **Ownership and boundary sweep.** The project declares its rank and ownership map
-   in `<your-ownership-map>`. Equal-or-lower-rank crossings fail unless the owner
-   supplies the declared hatch and a non-empty reason, both logged.
+   in `<your-ownership-map>`. Channel ownership is absolute and writes are
+   channel-owner-only; rank never widens a write scope. Equal-or-lower-rank
+   crossings fail unless the owner supplies the declared hatch and a non-empty
+   reason, both logged, and the hatch applies only to owner-ranked or frozen paths.
    `<your-invariant-sweep>` is bounded to named modules, runs at every milestone
-   boundary, and has a live negative control proving that it can fail.
+   boundary, and has a live negative control proving that it can fail; where the
+   named check is not applicable, the recorded inapplicability statement
+   `Boundary sweep: inapplicable — <reason>` replaces the run and is never a
+   silent skip.
 5. **Payload envelope and archive.** `<your-payload-helper>` writes, verifies and
    consumes the live copy; `<your-archive-writer>` exclusive-creates the canonical
    generation. The generation number derives from the archive, not from a caller's
@@ -159,11 +194,20 @@ not skeleton files.
    implementation record; `<host>` is the machine/host identifier. Both lines
    name the authoring seat and its model identifier, not the orchestrator and not
    a capability-tier symbol. In manual mode the human committer appends the same
-   two lines by hand.
-8. **Post-review recheck.** After a passing verdict and before the commit, the
-   orchestrator re-hashes the reviewed bytes, compares the staged path set and the
-   base revision against the reviewed digest/path/base, and stops on any change;
-   any post-review change requires a new call on the new digest.
+   two lines by hand, and `<wrapper-name>` is the literal `manual`. Record-only
+   commits follow the same two-line trailer for their own authoring seat: the
+   orchestrator for captures and logs, the test-creator for rejected gate bytes,
+   the planner for close appends and rejected plans, the theorist for session
+   reports, the test-creator for gate ideas, and the owner for owner records.
+8. **Post-review recheck and the two digests.** The proposal digest is SHA-256
+   over the recorded changed-file list in order, then for each path its literal
+   path, a newline, and its full bytes. The input digest is SHA-256 over the exact
+   one-user-message concatenation defined in item 9. After a passing verdict and
+   before the commit, the orchestrator re-hashes the reviewed bytes, compares the
+   staged path set, the per-path base blobs and the prior-untracked baseline for a
+   new path, and the proposal digest against the reviewed digest/path/base, and
+   stops on any change; any post-review change requires a new call on the new
+   digest.
 9. **Capture schema and prompt assembly.** The capture filename and JSON-key
    schema, the one-message prompt assembly, and the verdict-heading extraction rule
    are:
@@ -173,7 +217,7 @@ not skeleton files.
    Capture JSON keys: request (provider, requested_model, max_tokens,
    temperature, reasoning_effort), echoed_model, input_digest, response_body,
    usage (input, output), raw_body, raw_body_base64, raw_body_encoding,
-   absence_reasons. The capture directory is
+   absence_reasons, verdict_text. The capture directory is
    the rubric-named directory; the theorist interpretation gate uses
    workspace/interpretation/.
    The one user message is the rubric file bytes, then for each packet item in the
@@ -218,6 +262,22 @@ not skeleton files.
    record points at that capture.
    ```
 
+**Attempt and scope.** The orchestrator allocates an attempt id for every call
+and records it in the index. The first call for a given date, round, scope, seat,
+and leg uses the base filename. A later call whose base path already exists
+inserts `-attempt-<id>` before `.json`; `-rerun<N>` is reserved for failed-leg
+re-runs on the same digest and is never used for ordinary rework. For a gate with
+no milestone, the `<milestone-id>` slot carries `round-<N>` for plan review,
+`compaction-<channel>` for compaction, or `claim-<slug>` for an interpretation
+call. For a gate with no round, the `<round>` slot carries `none`.
+
+**Extraction.** `verdict_text` is the assistant text projected from
+`response_body` by the provider binding recorded in the implementation and
+platform record. An unavailable projection is null with its named absence reason
+and fails the leg. The exactly-one-heading and required-section tests run on
+`verdict_text`, never on the serialized response object; the assembly and
+required-section rules are stated above.
+
 ---
 
 ## 6. Implementation and platform record
@@ -231,6 +291,7 @@ dated entries that are appended and never edited in place.
   check `<your-archive-check>`, commit command `<your-commit-command>`, gate
   runner `<your-gate-runner>`, ownership map `<your-ownership-map>`, invariant
   sweep `<your-invariant-sweep>`, test command `<your-test-command>`, suite
-  command `<your-suite-command>`.
+  command `<your-suite-command>`, unavailable mechanism `<name or none>`,
+  assistant-text projection `<rule or none>`.
 - **<YYYY-MM-DD> — platform record:** interpreter `<version>`, shell `<name and
   version>`, filesystem semantics `<notes>`, external dependencies `<list or none>`.

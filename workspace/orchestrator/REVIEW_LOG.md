@@ -79,6 +79,14 @@ The `Capture:` field points at the canonical capture path whenever the response
 returned any bytes, including a non-JSON, truncated, or missing-usage response;
 `none` appears only when no response bytes were received at all.
 
+The heading's `attempt <id>` and `leg <id>` slots carry the allocated attempt id
+and leg id for that call. For a gate with no milestone, the `<milestone-id>` slot
+carries `round-<N>` for plan review, `compaction-<channel>` for compaction, or
+`claim-<slug>` for an interpretation call; for a gate with no round, the `<round>`
+slot carries `none`. A colliding same-day re-attempt inserts `-attempt-<id>` in
+the capture filename before `.json`, while `-rerun<N>` is reserved for a
+failed-leg re-run on the same digest and is never used for ordinary rework.
+
 ---
 
 ## 2. The closed verdict vocabulary
@@ -127,8 +135,12 @@ leg is failed.
 - **Witness.** A finding witness is a concrete artifact reference — a file and
   line, quoted bytes, a digest, or a transcript line. A finding without a witness
   is unwitnessed and fails the leg.
-- **Extraction and assembly.** The one-message prompt assembly, the
-  exactly-one-verdict-heading rule, and the required-section rules are stated in
+- **Extraction and assembly.** `verdict_text` is the assistant text projected from
+  `response_body` by the provider binding recorded in the implementation and
+  platform record; the exactly-one-verdict-heading and required-section tests run
+  on `verdict_text`, never on the serialized response object, and an unavailable
+  projection is null with its named absence reason and fails the leg. The
+  one-message prompt assembly and the required-section rules are stated in
   `AGENTS.md, Part 6` and in `workspace/orchestrator/payload/README.md` section 5.
 
 ---
@@ -141,3 +153,7 @@ leg is failed.
   gate seat returned and where the bytes are.
 - **A capture that is truncated is a failed call**, never a partial pass.
 - **A verdict with no witness for a finding is failed**, not accepted.
+- **A multi-leg panel has one gate-level outcome record.** The index records the
+  leg count, each leg's capture paths, the PASS/FAIL/VOID/failed tally, the panel
+  outcome, and, when the disposition is `ESCALATE`, an escalation ruling pointer
+  to the recorded ruling.

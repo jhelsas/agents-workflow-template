@@ -19,9 +19,11 @@ the full bytes:
 1. The approved milestone's completion criteria and controls from
    `workspace/planner/SPEC.md`.
 2. The full source of the candidate gate files at the generation-qualified path
-   `gates/R<NN>/<milestone-id>/gen-<NN>/` (or the documented legacy sibling
-   path), reviewed as the exact candidate bytes; rejected bytes are preserved at
-   the prior generation's path and are never edited in place.
+   `gates/R<NN>/<milestone-id>/gen-<NN>/`, reviewed as the exact candidate bytes;
+   rejected bytes are preserved at the prior generation's path and are never
+   edited in place. The canonical rejected verdict stays in its capture
+   directory under the orchestrator trailer, and no verdict copy rides with
+   the rejected bytes.
 3. The recorded baseline output — the `RED-first` failure or the
    `GREEN-baseline` pass recorded at its baseline class — and the mutation
    evidence that proves the gate can fail. A mutation may use a disposable
@@ -30,7 +32,9 @@ the full bytes:
 4. The exact draft manifest-row bytes, including gate class, exact run command,
    base revision, per-file raw-byte SHA-256 hashes, node map, measured baseline,
    and mutation status.
-5. The capture and evidence schema that the evidence report and capture follow.
+5. The complete evidence-report bytes to be landed, including the handoff and
+   the per-file hashes; this is the evidence report itself, not a capture
+   schema.
 
 You see only this packet: you cannot open files, execute the gate, or inspect
 the repository.
@@ -50,9 +54,9 @@ the repository.
    ignores the result receives a different verdict; a control a wrong
    implementation can satisfy is a finding.
 5. **Isolation and record.** Gate files live wholly under `gates/` at the
-   generation-qualified path (or the documented legacy sibling path), use their
-   declared class, and correspond exactly to the draft row that will be frozen.
-   Rejected bytes are reviewed as the exact candidate, never edited in place.
+   generation-qualified path, use their declared class, and correspond exactly
+   to the draft row that will be frozen. Rejected bytes are reviewed as the
+   exact candidate, never edited in place.
 
 ## Verdict schema
 

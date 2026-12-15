@@ -10,8 +10,8 @@
 > sections; only closed rounds in `workspace/planner/SPEC.md` and closed index
 > entries in `workspace/orchestrator/REVIEW_LOG.md` are eligible for compaction
 > (`AGENTS.md`, Part 7).
-> **Audience:** whoever picks this repository up cold. Read this first; it points
-> at everything else.
+> **Audience:** whoever picks this repository up cold. It points at everything
+> else. Read after `AGENTS.md` and your charter.
 >
 > **This is a schema, not a report.** Fields ship as double-brace adoption
 > parameters and `<...>` entry examples.
@@ -39,8 +39,10 @@ Refreshable current-value section.
 
 - **Headline claim:** `<the claim, with the artifact and revision that support it>`
 - **Findings:** `<three to six lines, each citing an artifact and a revision>`
-- **Optional modules in use:** `<the ones enabled, or none>`
+- **Optional modules in use:** `<the descriptive list of enabled optional modules, or none>`; this describes what is enabled and grants no authority.
 - **Optional seats staffed:** `<none | theorist | math reviewer | both>`; a tier value of `unset` staffs no seat, and an optional seat is live only when listed here.
+- **Theorist session workspace:** `<staffed | unstaffed>`
+- **Theorist interpretation gate:** `<staffed | unstaffed>`
 - **Open risks:** `<what could invalidate the headline claim>`
 
 ---
@@ -68,9 +70,9 @@ Refreshable current-value section.
 | `workspace/orchestrator/LOG.md`, `workspace/orchestrator/REVIEW_LOG.md`, `workspace/orchestrator/REGISTRY.md`, `workspace/orchestrator/payload/` | `orchestrator` |
 | `workspace/worker/LOG.md` | `worker` |
 | `workspace/test-creator/IDEAS.md` | `test-creator` |
-| `gates/` | `test-creator` for candidate trees; `orchestrator` is the sole post-PASS appender of `gates/GATE_MANIFEST.md` |
+| `gates/` | `test-creator` for candidate trees, including rejected bytes landed record-only under the test-creator trailer; `orchestrator` is the sole post-PASS appender of `gates/GATE_MANIFEST.md` |
 | `AGENTS.md`, `roles/`, `tiers.toml` | owner; the planner may propose, never write, protocol changes |
-| distribution-root `README` and `MIGRATION` documents | owner (distribution documentation; never project seeds) |
+| distribution paths outside the 33-seed set | owner (distribution documentation; never project seeds) |
 | project-created wrapper and guard paths named in `workspace/orchestrator/payload/README.md`, heading `Wrapper and Guard Contract` | owner, or a worker only when a milestone names the path |
 | `<your-package>/`, `tests/`, `docs/` | worker, only when the milestone names the path |
 | `workspace/theorist/` *(optional)* | `theorist` |
@@ -92,6 +94,10 @@ interim incident register.
 ## 5. Active work
 
 Refreshable current-value section.
+
+This section names the current active round — the last round heading in
+`workspace/planner/SPEC.md` whose round has no appended closed-round row or status
+transition — and is refreshed at compile and close.
 
 `<the active round in workspace/planner/SPEC.md, the milestone in flight, and
 the next decision point>`

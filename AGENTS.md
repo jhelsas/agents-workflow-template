@@ -37,9 +37,17 @@ A session reads, in this order:
 
 `workspace/planner/STATE.md` is an orientation report: it points at this manual and
 the active round, and it is never a substitute for the manual. **Round-1 bootstrap
-exception:** on the first round, the shipped SPEC schema plus the owner's first
-directive is the planner's round-1 input, so the read order starts from that schema
-and that directive.
+exception:** before an active round exists, the orchestrator dispatches the planner
+from the shipped SPEC schema plus the owner's first directive, so the read order
+starts from that schema and that directive.
+
+**Active-round selection.** The active round is the last round heading in
+`workspace/planner/SPEC.md` whose round has no appended closed-round row or
+status transition. A later heading for the same round supersedes an earlier
+one, and a later round supersedes an earlier `(ACTIVE)` marker.
+workspace/planner/STATE.md, "5. Active work", names the current round and is
+the tie-breaker; mid-round landing status is read from
+`workspace/orchestrator/LOG.md`.
 
 Never improvise scope. If a payload, round, charter, or named file is absent,
 expired, or unreadable, stop and report it up the chain. A charter restates a seat's
@@ -59,18 +67,25 @@ of done.
    named in a failure trace, and the channels Part 4 declares readable.
 3. **Targeted checks only.** Inside a milestone run the milestone's exact command,
    `{{TEST_CMD}} <target>`. Never substitute a whole-suite command inside the loop.
-4. **The last-failure loop.** On a failure, switch to the recorded last failure,
-   `{{TEST_CMD}} --lf <target>`, and repeat only that until the named check passes.
-   `--lf` is the runner idiom to map to the project runner's own last-failure
-   selection; where the runner has none, record the failing target explicitly.
-   Without a recorded marker bound to the canonical checkout and target selection,
-   `--lf` refuses rather than guessing.
+   Gate and suite discovery is manifest-scoped: only the manifest's frozen
+   generation paths are collected, and rejected generations are records, never live
+   checks.
+4. **The last-failure loop.** On a failure, switch to the recorded last failure and
+   repeat only that until the named check passes: re-run the recorded failing target
+   with `{{TEST_CMD}} --lf <target>` where a selector exists, otherwise re-issue the
+   explicit recorded target. `--lf` is the runner idiom to map to the project runner's
+   own last-failure selection — the mapped idiom, not a mandatory switch; where the
+   runner has none, record the failing target explicitly. Without a recorded marker
+   bound to the canonical checkout and target selection, `--lf` refuses rather than
+   guessing.
 5. **No scope expansion.** When the target passes, the milestone is complete: hand
    off. Do not reshape passing code, improve a neighbouring file, or widen the change
    set.
 6. **Boundary sweep.** At a milestone boundary, run the project's wiring or invariant
-   check over the milestone's module set before declaring done. The sweep is bounded:
-   it names the modules it covers and its live negative control proves it can fail.
+   check over the milestone's module set before declaring done; one sweep per
+   milestone. The sweep is bounded: it names the modules it covers and its live
+   negative control proves it can fail. Where the named check is not applicable, a
+   recorded inapplicability statement replaces the run — never a silent skip.
 7. **One change at a time.** Isolate before attributing any result.
 8. **GREEN-baseline branch.** For a GREEN-baseline target, a passing baseline is
    only the start, never done work: make the requested change and require a
@@ -81,12 +96,16 @@ of done.
 1. Read the active round and identify the first unfinished milestone.
 2. Run the milestone's exact command to establish a baseline: red-first for a new
    obligation, green-baseline for preserved behaviour.
-3. Parse the failure.
-4. Read only the file and line the trace names.
-5. Change one thing.
-6. Rerun the last failure with `{{TEST_CMD}} --lf <target>`.
-7. Repeat until the milestone passes.
-8. Hand the change set over uncommitted (Part 3): the gate, not the author,
+3. Parse the baseline branch: a RED-first baseline parses the failure and reads only
+   the trace-named location; a GREEN-baseline baseline records the pass and reads the
+   milestone-named files, never a trace.
+4. Change one thing.
+5. Rerun on the baseline's branch: after a GREEN baseline, rerun the exact
+   milestone command; on a recorded failure, rerun the recorded failing target
+   with `{{TEST_CMD}} --lf <target>` where a selector exists, otherwise re-issue
+   the explicit recorded target.
+6. Repeat until the milestone passes.
+7. Hand the change set over uncommitted (Part 3): the gate, not the author,
    authorizes the commit.
 
 ## Part 2 — Seats and roster
@@ -142,6 +161,12 @@ tier in leg order, every leg must be staffed, a leg on an unset tier is invalid,
 and every leg resolves through `tiers.toml`. Seats that share a capability tier
 share its model; no per-seat override is licensed.
 
+A declaration may repeat a tier: repeated legs resolve to the same model and are
+replication, not independent models, so independent review requires distinct
+tiers and is bounded by the four symbols. A candidate declaration takes effect
+only after its PASS; until then the last approved declaration reviews the
+candidate, and with no prior declaration the single-seat roster applies.
+
 The roster has nine rows and no advisor row. A tier cell is a capability symbol; the
 matching model identifier and reasoning-effort default live only in `tiers.toml`.
 Static tier assignments in prose, rosters, charters, and code carry only the
@@ -154,7 +179,10 @@ not a default to inherit.
 
 The theorist's session workspace is `workspace/theorist/`; its interpretation gate
 captures are written by the orchestrator in `workspace/interpretation/`. The two
-directories are separate optional locations and neither is silently required.
+directories are separate optional locations and neither is silently required. The
+two theorist transports are staffed separately: `Theorist session workspace` and
+`Theorist interpretation gate` are their own fields in the situation report's
+Current standing.
 
 ### 2.3 Retirement pattern and host adapters
 
@@ -191,15 +219,19 @@ planner -> [plan reviewer · direct call · PASS] -> commit the compiled plan
 ```
 
 **Phases.** P0 compile; P0.5 plan review; P1 gate authoring; P1.5 gate validation;
-P2 implementation; P3 gate run, diff adjudication, and landing.
+P2 implementation; P3 gate run, diff adjudication, and landing. The prompt carrier
+for each phase is named in the phase-carrier map of `workspace/planner/SPEC.md`.
 
 - **Compiled plan.** The compiled plan is the candidate SPEC plus the STATE delta
   and the BACKLOG delta; the plan reviewer receives all three, and the planner
   records fallback only when a triggered optional seat is unstaffed.
 - **Gate-tree landing.** A gate-tree landing lands the gate files, the manifest
-  row, and the evidence report together. Newly compiled gate trees live at
+  row, and the exact evidence report together. A gate tree lives at
   `gates/R<NN>/<milestone-id>/gen-<NN>/`; the generation path carries the gate
   generation, and rejected generations stay at their prior path as dated records.
+  The PASS manifest row is the generation authority for the worker. Gate and suite
+  discovery is manifest-scoped: only the manifest's frozen generation paths are
+  collected, and rejected generations are records, never live checks.
 - **Test-creator evidence and the post-implementation pass.** The test creator's
   evidence report, landed with the frozen gate tree before the worker sees the
   milestone, carries only the baseline recorded at its declared class and the
@@ -219,26 +251,118 @@ P2 implementation; P3 gate run, diff adjudication, and landing.
 - **The author never commits its own gated work.** The worker hands over uncommitted;
   the orchestrator lands the milestone under the worker's trailer once the diff
   adjudicator passes. Committing first inverts the gate.
-- **Recovery routes.** A rejected plan opens a fresh planner generation. A rejected gate tree opens a fresh test-creator generation; the rejected bytes and verdict are preserved by a record-only commit at the prior generation's path, and the earlier entry is frozen and never edited in place. A failed call or PARK uses the failed-call record and never invents a verdict; a response that exists is captured write-once, and `capture: none` is reserved for a transport failure that produced no response bytes at all. A valid VOID records the missing inputs, and a new call on the same artifact needs a new owner word recorded in the orchestrator's LOG with its date, text, and artifact digest.
+- **Recovery routes.** A rejected plan opens a fresh planner generation. A rejected gate tree opens a fresh test-creator generation; the rejected bytes are preserved by a record-only commit at the prior generation's path, and the earlier entry is frozen and never edited in place; the two-commit rejected-generation landing below is the operative route. A failed call or PARK uses the failed-call record and never invents a verdict; a response that exists is captured write-once, and `capture: none` is reserved for a transport failure that produced no response bytes at all. A valid VOID records the missing inputs, and a new call on the same artifact needs a new owner word recorded in the orchestrator's LOG with its date, text, and artifact digest.
 - **Record-only commits.** Logs, captures, rejected-generation bytes, and FAIL/PARK evidence land as record-only commits; gated artifacts and record-only commits never mix in one commit. The orchestrator's `workspace/orchestrator/LOG.md` is the mechanical landing record, and a close-dispatched planner appends SPEC status transitions and closed-round rows.
+
+**Rejected-generation landing.** A rejected gate tree opens a fresh test-creator
+generation. The rejected bytes are test-creator-authored candidate-tree bytes
+with one home at the prior generation's path, landed by the orchestrator as a
+record-only commit under the test-creator trailer. The verdict is
+orchestrator-written capture content with one home in its canonical capture
+directory, landed by the orchestrator as a separate record-only commit under
+the orchestrator trailer, never under `gates/`. The two record-only commits are
+path-disjoint and never mix with each other or with a gated artifact.
+
+**Record-only base rule.** Record-only commits never mix with a gated artifact
+and are path-disjoint from the pending change set. The base check is per-path
+blob equality: every reviewed path's blob at HEAD must equal its blob at the
+reviewed base, and a new path must match the reviewed prior-untracked baseline.
+The proposal digest is the Part 6 invariant-2 digest. Path-disjoint record-only
+commits may land at any time. The post-PASS base check reads those same per-path
+references: a path-disjoint record-only commit does not block landing, because it
+changes no reviewed path's base blob and no prior-untracked baseline, while a
+changed reviewed base blob or a changed prior-untracked baseline does block the
+landing until a new call binds to the new digest. A record-only commit's
+revision is cited by the next record; the round's final record is cited by the
+next round's opening entry, and the branch tip is the durable reference until
+that append.
+
+**Record-only landing actors.** Record-only classes are logs, captures,
+rejected-generation bytes, and FAIL/PARK evidence. Each follows its artifact's
+authoring trailer: orchestrator for captures and logs, test-creator for rejected
+gate bytes, planner for close appends and rejected plans, theorist for session
+reports, test-creator for IDEAS, and owner for owner records. The orchestrator
+lands record-only commits except owner-written paths, which the owner may land
+directly; the human committer acts as the orchestrator's hands. In manual mode
+`<wrapper-name>` is the literal `manual`. A close append is a record-only
+planner-trailer commit landed by the orchestrator.
+
+**Rejected-plan storage.** Candidate SPEC, STATE, and BACKLOG bytes are preserved
+in a dated shared report authored by the planner and landed by the orchestrator
+as a record-only commit under the planner trailer; the live SPEC stays
+append-only.
+
+**P3 transcript sources.** The worker runs the whole-suite command and the
+boundary sweep at P2 and produces the suite/sweep transcripts that the
+orchestrator forwards at P3; the orchestrator's manifest-scoped gate run is the
+second source; one sweep per milestone. The whole-suite run is required only on a
+code touch: for a documentation-only milestone the worker does not run the whole
+suite, the whole-suite transcript is recorded in the packet as inapplicable and
+replaced by the targeted checks (the milestone's exact targeted command and the
+boundary sweep), and the diff packet carries those targeted transcripts instead.
 - **The orchestrator's pre-flight is mechanical:** verify the base revision, re-hash
   the gate files, confirm the gate tree is untouched, run the exact manifest command,
   and send the patch digest plus the transcript to the adjudicator.
-- **Post-PASS byte/path/base recheck.** After a passing verdict and before landing, the orchestrator re-hashes the reviewed bytes, compares the staged path set and the base revision, and stops on any post-review change. A whole-suite transcript is required only on a code touch; a documentation-only change carries the targeted checks instead.
+- **Post-PASS byte/path/base recheck.** After a passing verdict and before landing, the orchestrator re-hashes the reviewed bytes and compares the staged path set, the per-path base blobs, and the prior-untracked baseline for a new path, and stops on any change to those per-path references. A path-disjoint record-only commit does not block landing, because it changes no reviewed path's base blob and no prior-untracked baseline; a changed reviewed base blob or a changed prior-untracked baseline does. A whole-suite transcript is required only on a code touch; a documentation-only change carries the targeted checks instead, and the packet records that whole-suite transcript as inapplicable with those targeted checks as the substitute evidence.
 
 **Protected contract.** An approved entry in `workspace/owner/INVARIANTS.md` is
-the sole trigger for protected review; a protected contract is a change to that
-approved contract, the plan routes it pre-landing through the protected review,
-and the diff packet carries the entry and its capture.
+the sole trigger for protected review. The protected contract is the
+owner-approved obligation; a change to it is a protected-contract change. The
+plan routes it pre-landing through the protected review, and the diff packet
+carries the entry and its capture or the declared unstaffed fallback record.
 
 **Claim packet.** Every milestone carries a `**Claim packet:**` field, required
-even when its value is `none`. The interpretation gate is triggered only when the
-field is present and its value is not `none`; `none` never triggers the gate. The
-orchestrator calls that gate before the dependent landing, and a FAIL or VOID
-blocks the landing.
+even when its value is `none`. The value is the balanced form
+`<claim path> -> <dependent artifact> | none>`, and the dependent artifact is the
+compiled-plan commit for a plan claim, the milestone change-set commit for an
+implementation claim, or the report's record-only commit for a standalone theorist
+report. A standalone theorist report with a claim and no milestone carries its own
+Claim packet — the report's claim/report packet, stated in the report itself — and
+that packet, not a milestone field, triggers the interpretation gate once before
+the report's record-only commit, exactly as a milestone packet triggers the gate
+once before its dependent landing. A non-`none` task claim is consolidated into the
+milestone packet and triggers once at milestone level; the interpretation gate is
+triggered only when the field is present and its value is not `none`, and `none`
+never triggers the gate. The orchestrator calls that gate before the dependent
+landing, and a FAIL or VOID blocks the landing.
+
+**Standalone report with an unstaffed interpretation transport.** A triggered
+optional seat that is unstaffed takes a recorded fallback, never a silent skip,
+and the standalone route has no compiled plan to carry that record. When the
+interpretation transport is unstaffed, a standalone theorist report's
+claim/report packet cannot be gated, so the fallback decision is authorized at
+the owner level — owner review, recorded as a dated owner record, or explicit
+no-review — and, because no plan exists to carry it, the orchestrator records
+that decision in `workspace/orchestrator/LOG.md` with its date, its text or
+reason, and the packet digest; the owner is the decision's author and the
+orchestrator is its recorded writer. The report's record-only commit is
+permitted only when the called gate returned `PASS` or, the gate being
+unstaffed, that recorded fallback decision exists; a `FAIL` or `VOID`, or an
+unstaffed gate with no recorded fallback decision, blocks the commit.
 
 **Citations.** Cross-file citations name the target file and the bare heading title;
-a numbered heading is cited by its title without the numeric prefix.
+a numbered heading is cited by its title without the numeric prefix. Three
+structural or exceptional forms are licensed alongside the bare title, and every
+citation in every form must resolve. First, the closed numbered-exact-title
+allowlist holds exactly three citations of STATE headings in the manual: the
+two existing citations of `1. Identity and priority order` and the
+active-round citation of `5. Active work`; no other numbered heading may be cited by its
+numbered exact title, and a numbered exact-title citation outside those three
+instances is a defect even when it resolves. Each allowlisted heading is a
+frozen citation key: renumbering it is a contract change that re-opens the
+gate, never an editorial renumbering. Second, the `AGENTS.md, Part <N>` locator,
+including a subsection suffix such as `Part <N>.<M>`, is structural and
+licensed only for the manual's own Parts and subsections. Third, a
+`section <N>` locator is structural and licensed when its target document is
+named or unambiguously identified and the numbered heading exists in that
+target; this covers cross-file references and references within one document,
+including plural section lists and ranges. A `section <N>` locator whose target
+has no such numbered heading is a defect. Each numbered section used as a
+locator target is a frozen citation key: renumbering it is a contract change
+that re-opens the gate, never an editorial renumbering. New prose prefers the
+bare title;
+the structural locator is licensed because the shipped seed set uses it and
+three of those uses are frozen gate fragments.
 
 | artifact | author | gate verdict | committer | commit trailer |
 |---|---|---|---|---|
@@ -269,6 +393,14 @@ single-source rank ladder once implemented; the shipped ladder above is the defa
 - **Authoring vs committing identity.** The `Role:` trailer names the authoring seat
   and its model identifier; rank follows the authoring seat on the Role line, not the
   wrapper identity that executed the commit.
+- **Record-only landing of another seat's bytes.** A record-only landing of
+  another seat's authored bytes is a commit, not a write: the writer is the
+  authoring seat named on the Role line, and the commit does not widen the
+  committer's write scope.
+- Channel ownership is absolute: rank never widens a write scope, and the hatch
+  applies only to owner-ranked or frozen paths. A written delegation decides a
+  crossing only when it expressly includes hatch authorization; otherwise the
+  relayer prepares the owner's request.
 - Owner-only frozen subtrees are not writable by any seat other than the owner
   except the named mechanical landings.
 - **Read-open, write-closed.** Every workspace subtree is readable by every role,
@@ -297,18 +429,22 @@ These coordination rules are convention until this project implements guards: no
 | workspace/** | the per-channel owners in Part 4.2 |
 | the project incident register | the owner named for it in STATE.md section 4 |
 
-**Remaining root and project-created path coverage.** The two distribution-root
-Markdown documents (`README` and `MIGRATION`, the skeleton documentation class) are
-written by the owner as distribution documentation and are never project seeds. The
-project-created wrapper and guard paths named in
+**Remaining root and project-created path coverage.** Every distribution path
+outside the 33-seed set is written by the owner as distribution documentation and
+is never a project seed. The project-created wrapper and guard paths named in
 `workspace/orchestrator/payload/README.md`, heading `Wrapper and Guard Contract`
 (`<your-test-command>`, `<your-suite-command>`, `<your-gate-runner>`,
 `<your-commit-command>`, `<your-ownership-map>`, `<your-invariant-sweep>`,
 `<your-payload-helper>`, `<your-archive-writer>`, and `<your-archive-check>`), are
 written by the owner, or by a worker only when a milestone names the path; the
 orchestrator then records the chosen path in the implementation and platform record
-of that file. With the five rows above, every one of the 35 shipped paths and every
-project-created wrapper or guard path has a writer.
+of that file. The repository ignore file is a project-created root path outside
+the 33-seed set: the owner writes the pre-dispatch ignore entry and lands it as a
+committed pre-chain owner record, never local-only, so the host-state payload
+adapter directory stays out of every clone's tracked tree. With the five rows
+above and the channel tables, every path in the distribution and every
+project-created wrapper or guard path has a writer; a 33-seed adoption copies
+only the 33 project seeds.
 
 The owner writes its own paths; any other writer of an owner-ranked or frozen path
 needs the hatch except the named mechanical landings (the orchestrator's post-PASS
@@ -383,6 +519,10 @@ Acceptance. After a successful Step 0, the delegate invokes consume before any
 task work; the live status becomes consumed and the archive keeps the generated
 state.
 
+**Routing id.** `<agent-id>` is the routing id used in both paths: the role
+directory name or a `<role>-<lane>` id. The `charter` key names the role charter,
+and charter, rank, and ownership follow it.
+
 **Step 0 — fail closed.** A delegated session's first action is to verify its live
 copy and run the archive check for its own envelope:
 
@@ -398,26 +538,44 @@ report; never improvise scope.
 **Dispatch precondition.** No delegation is dispatched until the archive check exits
 `0` for that generation and the orchestrator records that command and exit status in
 `workspace/orchestrator/LOG.md`. A missing or non-zero record means no dispatch. The
-live-copy verifier alone is not sufficient because it cannot see the archive.
+live-copy verifier alone is not sufficient because it cannot see the archive. In
+manual mode this precondition still binds with the equivalent check: before the first
+dispatch the orchestrator performs the recorded byte and envelope equivalence check
+between the live copy and the archive, and records it with its evidence in
+`workspace/orchestrator/LOG.md`.
 
 **Manual mode.** Where a payload helper, archive writer, archive check, or verify
 command is not yet implemented, equivalent recorded byte and envelope checks replace
 the zero-exit commands until the mechanisms exist; scope verification is never
-waived, and the recorded checks stay with the dispatch record. In manual mode the
-orchestrator records the equivalent check before dispatch. The delegate performs no
-helper command, including no `consume` call. The authorized manual-mode equivalent
-of consume is the orchestrator's: after the delegate's equivalent Step 0 check is
-recorded, the orchestrator marks the live copy's `status` field `active` to
-`consumed` and records that transition in `workspace/orchestrator/LOG.md` before any
-task work; the archive copy stays unchanged at its generated state. The two-copy
-contract is otherwise unchanged, and in manual mode that recorded orchestrator
-transition is the only writer of the live copy's `status` field.
+waived, and the recorded checks stay with the dispatch record. The Dispatch
+precondition still binds in manual mode: before the first dispatch the orchestrator
+performs its own recorded byte and envelope equivalence check between the live copy
+and the exclusive-created archive, and records that check with its evidence in
+`workspace/orchestrator/LOG.md` — this orchestrator-side pre-dispatch check is
+distinct from the delegate's Step 0 and is never replaced by it, and a missing or
+non-zero record means no dispatch. In manual mode the orchestrator (or the human
+committer acting for it) also writes both copies — the live copy and the
+exclusive-created archive — before dispatch. The delegate's first turn performs only
+the equivalent Step 0 check, reports the result, and stops, and the delegate performs
+no helper command, including no `consume` call. Only when that recorded equivalent
+Step 0 check exited zero — a successful Step 0 — does the orchestrator record the
+result in `workspace/orchestrator/LOG.md`, mark the live copy's `status` field
+`active` to `consumed`, and re-dispatch the delegate for task work under the recorded
+Step 0; this is not a second verification. A reported live/archive mismatch — at the
+orchestrator's pre-dispatch check or at the delegate's Step 0 — or any other non-zero
+Step 0 result leaves the live copy `active`, consumes nothing, starts no task work,
+and parks the delegation for a new generation. The archive copy stays unchanged at
+its generated state. The two-copy contract is otherwise unchanged, and in manual mode
+that recorded orchestrator transition is the only writer of the live copy's `status`
+field.
 
 **Agreement rule.** The live and archived envelopes are compared with only the
 single `status` field excluded; the body and every other envelope field must match.
 The only permitted difference is the live copy's `active` to `consumed` transition,
 and the consume step is that field's only writer. Any other difference, any other
 status value, or a missing archive parks the delegation and requires a new generation.
+A non-zero Step 0 check parks the delegation the same way: the live copy stays
+`active`, nothing is consumed, and no task work starts.
 There is no repair mode; an archive is never edited to match a live file. The
 generation number derives from the archive, not from a caller's assertion.
 
@@ -435,7 +593,7 @@ A direct call is one request, one user message, no tools, no stream, no session,
 loop, and no retry. Eight numbered invariants bind every call:
 
 1. **Single-shot:** One request per triggering artifact. A second attempt requires a new owner word; the retry is not the gate's decision to invent.
-2. **Pinned digest:** Hash the input before sending and record that hash with the call. Before the commit exists, pin the digest of the pending change set plus the changed-file list, never an identifier that does not exist yet.
+2. **Pinned digest:** Hash the input before sending and record that hash with the call. The proposal digest is SHA-256 over the recorded changed-file list in order, then for each path its literal path, a newline, and its full bytes. The input digest is SHA-256 over the exact one-user-message concatenation defined below. Before the commit exists, pin the proposal digest and the changed-file list, never an identifier that does not exist yet.
 3. **Write-once capture:** Save the raw verdict verbatim under the seat's write-once capture directory with exclusive create; nothing is ever appended to a verdict file.
 4. **Metadata & model-echo check:** Record provider/transport, the requested model identifier, the echoed response `model` (a mismatch stops the gate), `max_tokens`, temperature, reasoning effort, input digest, and capture path.
 5. **Usage logged:** Record input and output token usage; missing usage is a failed call.
@@ -492,6 +650,22 @@ response is captured write-once at the canonical capture path and indexed. A val
 VOID records the missing inputs, and a new call on the same artifact requires a new
 owner word recorded in the orchestrator's LOG with its date, text, and artifact
 digest.
+
+**Contradicted finding.** In this rule a `contradicted` finding is the
+`[BLOCKING]`-tagged case: `[BLOCKING]` and `contradicted` are synonymous
+mechanical markers in this rule, not a separate judgment call, and an ADVISORY
+finding does not change the verdict.
+
+**ESCALATE and landing.** An ESCALATE authorizes no landing: the addressee may
+return the artifact for rework or relay a new owner word for a re-call, and only a
+later gate PASS authorizes landing; the ruling is recorded verbatim.
+
+**Post-PASS digest and base check.** After a passing verdict and before landing,
+the orchestrator re-hashes the reviewed bytes and compares the staged path set,
+the per-path base blobs and the prior-untracked baseline for a new path, and the
+proposal digest, and stops on any change to those per-path references. A
+path-disjoint record-only commit does not block landing; a changed reviewed base
+blob or a changed prior-untracked baseline does.
 
 ## Part 7 — Context containment and compaction
 

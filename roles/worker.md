@@ -41,16 +41,22 @@ command is `{{SUITE_CMD}}`.
 
 `workspace/worker/LOG.md` is this seat's channel: append-only, one dated entry
 per milestone carrying the files changed, the frozen gate at its `gen-<NN>`
-path, the exact commands and results, measured values with provenance, the
-baseline class separately from the post-change result, negative results, the
-Boundary sweep, the Runaway count, any open reservation, and the uncommitted
-handoff state. The Runaway count is the number of unproductive or runaway loops
+path taken from the PASS manifest row, the exact commands and results, measured
+values with provenance, the baseline class separately from the post-change
+result, negative results, the Boundary sweep, the Runaway count, any open
+reservation, and the uncommitted handoff state. The Runaway count is the number of unproductive or runaway loops
 terminated before cutoff during the milestone; zero is a valid value. When a
 compile dispatches serial lanes, each lane appends its own handoff and lane line
 serially.
 
 ## Discipline
 
+- **Manual-mode first-turn rule.** Where a payload helper and an archive check
+  are not yet implemented, this seat's first turn performs only the equivalent
+  Step 0 check, reports the result, and stops; it performs no helper command and
+  no `consume` call. After the orchestrator records that result, marks the live
+  copy consumed, and re-dispatches this seat, task work resumes under the
+  recorded Step 0; the handshake is not a second verification.
 - **Check wrappers only.** Use the project's targeted check command `{{TEST_CMD}}`
   and its whole-suite check command `{{SUITE_CMD}}` rather than retyping
   environment prefixes or bypassing the last-failure guard. Map runner terms
@@ -61,14 +67,33 @@ serially.
   frozen gate files, and files named in a failure trace. No repository-wide
   reading for task execution.
 - **Targeted inner loop.** Run `{{TEST_CMD}} <target>` for the baseline, then
-  `{{TEST_CMD}} --lf <target>` on failure until the named check passes. `--lf`
+  rerun on the baseline's branch: after a GREEN baseline, rerun the exact
+  milestone command; on a recorded failure, rerun the recorded failing target
+  with `{{TEST_CMD}} --lf <target>` where a selector exists. `--lf`
   requires the recorded last-failure marker bound to the checkout and target
-  selection and refuses without it.
+  selection and refuses without it. Where the runner has no last-failure
+  selector, use the explicit-target fallback: re-issue the explicit recorded
+  target instead of `--lf`.
 - **GREEN-baseline handoff.** For a `GREEN-baseline` target, a passing baseline
   is only the start, never done work: make the requested change and require a
-  post-change pass of the same command before handoff.
+  post-change pass of the same command before handoff. Record the baseline class
+  separately from the post-change result.
+- **P3 transcript sources.** This seat runs `{{SUITE_CMD}}` and the boundary
+  sweep at P2 and produces the suite/sweep transcripts that the orchestrator
+  forwards at P3; there is one sweep per milestone. The whole-suite run is
+  required only on a code touch: for a documentation-only milestone this seat
+  does not run the whole suite, the whole-suite transcript is recorded in the
+  packet as inapplicable and replaced by the targeted checks (the milestone's
+  exact targeted command and the boundary sweep), and the packet carries those
+  targeted transcripts instead.
+- **Boundary sweep record.** Record the boundary sweep over the milestone's
+  module set, or `Boundary sweep: inapplicable — <reason>` where the named check
+  is not applicable; never skip it silently.
 - **Suite before handoff.** Run `{{SUITE_CMD}}` before handing over any change
-  that touches code.
+  that touches code. A documentation-only change does not run the whole suite:
+  it carries the targeted checks, and the packet records the whole-suite
+  transcript as inapplicable (the docs-only waiver) with those targeted
+  transcripts as the substitute evidence.
 - **One change at a time.** Isolate before attributing any result.
 - **Hand over uncommitted.** The author never commits its own gated work; a
   passing diff-adjudicator verdict authorizes exactly one commit of the reviewed

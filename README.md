@@ -79,7 +79,7 @@ staffed. The advisor pattern is a document, not a seat. Optional seats are not l
 ## Layout (35 files)
 
 ```text
-template-skeleton/
+agents-workflow-template/
 ├── AGENTS.md
 ├── README.md
 ├── MIGRATION.md
@@ -138,9 +138,8 @@ template-skeleton/
 ```
 
 Counts: 4 top-level files + 10 role documents + 18 workspace files + 1 gate manifest
-+ 1 tests page + 1 docs page = 35 files. No `bin/`, `tools/`, `.agents/`, or
-`template_only/` directory ships; no Python file ships; no gate tree ships inside the
-artifact; no symlink ships.
++ 1 tests page + 1 docs page = 35 files. No executable directory or file, gate tree,
+or symlink ships.
 
 ## Where to read next
 

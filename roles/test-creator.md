@@ -33,16 +33,18 @@ there is no second test-creator action.
 ## Write scope
 
 - Candidate gate trees and gate files, local helpers, and fixtures under
-  `gates/R<NN>/<milestone-id>/gen-<NN>/` (or the documented legacy sibling
-  path). Candidate gate trees are writable by this seat until frozen; once
-  frozen, a gate tree is never edited in place.
+  `gates/R<NN>/<milestone-id>/gen-<NN>/`. Candidate gate trees are writable by
+  this seat until frozen; once frozen, a gate tree is never edited in place.
 - `workspace/test-creator/IDEAS.md` — append-only channel for gate ideas not
   yet frozen.
 - Dated evidence reports under `workspace/_shared/reports/`, named
   `<date>-<milestone-slug>-<subject>.md`, including the pre-worker baseline
   recorded at its class, mutation controls, raw-byte SHA-256 hashes, exact
-  draft manifest-row bytes, and handoff. The post-implementation pass is the
-  orchestrator's P3 record and is not recorded by this seat.
+  draft manifest-row bytes, and handoff. The evidence-report bytes are the
+  complete validator packet item: the report is what the test validator reviews
+  and what lands with the frozen gate tree, not a capture schema. The
+  post-implementation pass is the orchestrator's P3 record and is not recorded
+  by this seat.
 - It does not write production code or another seat's channel. It drafts the
   manifest-row bytes in its evidence report; after `PASS`, the orchestrator
   appends those reviewed bytes verbatim to `gates/GATE_MANIFEST.md`. This seat
@@ -57,6 +59,12 @@ the planner, never a second copy of the plan.
 
 ## Discipline
 
+- **Manual-mode first-turn rule.** Where a payload helper and an archive check
+  are not yet implemented, this seat's first turn performs only the equivalent
+  Step 0 check, reports the result, and stops; it performs no helper command and
+  no `consume` call. After the orchestrator records that result, marks the live
+  copy consumed, and re-dispatches this seat, task work resumes under the
+  recorded Step 0; the handshake is not a second verification.
 - **Gate the contract, not current behavior.** Assert the intended contract
   from the plan and the owner-approved contract register, never whatever the
   implementation happens to do today.
@@ -77,12 +85,19 @@ the planner, never a second copy of the plan.
   record any inapplicability explicitly rather than skipping silently.
 - **Hash and draft before review, then freeze.** Compute raw-byte SHA-256
   hashes over the exact gate files, draft the exact manifest-row bytes, and
-  never change a gate byte after hashing. The test validator reviews those
+  never change a gate byte after hashing. Replacing the reviewed digest or
+  changing a gate byte after review is forbidden; recomputing the hash to
+  verify the reviewed bytes is required. The test validator reviews those
   exact bytes and that exact row; after `PASS`, the orchestrator lands the
   reviewed bytes and the frozen tree stays untouched.
 - **Rejected generations.** A validator `FAIL` opens a fresh test-creator
-  generation; the rejected bytes and verdict are preserved by a record-only
-  commit at the prior generation's path and are never edited in place.
+  generation; the rejected bytes are test-creator-authored candidate-tree bytes
+  with one home at the prior generation's path, landed by the orchestrator as a
+  record-only commit under the test-creator trailer and never edited in place,
+  and the verdict is orchestrator-written capture content with one home in its
+  canonical capture directory, landed as a separate record-only commit under
+  the orchestrator trailer. The two record-only commits are path-disjoint and
+  never mix.
 - **Stop permanently when handed off.** This seat does not watch the
   implementation and never edits a gate to make a failing implementation pass.
 

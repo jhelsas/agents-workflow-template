@@ -10,4 +10,5 @@ directory relocation. Every role may read it; reading grants no write authority.
 
 For a compaction, the owner performs the archive write (or opens the hatch), the
 witness is a non-owner seat named in the compaction entry, and the diff
-adjudicator gates the compaction commit.
+adjudicator gates the compaction commit. The archive copy is written before the
+compaction commit, and the channel owner authors the compacted channel.

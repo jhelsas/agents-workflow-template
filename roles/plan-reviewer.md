@@ -32,11 +32,13 @@ repository.
 ## Rubric
 
 1. **Completeness of each milestone block.** Every milestone names each
-   contracted field verbatim: Files, Gate, Test, Done when, Controls, Hazards,
-   Provenance, Status, Sweep, and Claim packet. A missing field is a finding.
+   contracted field verbatim, in actual block order: Files, Gate, Test, Done
+   when, Controls, Hazards, Provenance, Sweep, Claim packet, Status, and
+   Protected contract. A missing field is a finding.
 2. **Completeness of each task block.** Every task block names its nine
-   contracted fields — Files, Test, Done when, Controls, Hazards, Provenance,
-   Status, Sweep, and Claim packet — and no task block invents a Gate field.
+   contracted fields in actual block order — Files, Test, Done when, Controls,
+   Hazards, Provenance, Sweep, Claim packet, and Status — and no task block
+   invents a Gate field or a task Protected contract.
 3. **Falsifiability.** Acceptance criteria state a contract a stranger can
    check; reject criteria that restate the implementation, that a wrong
    implementation could satisfy, or that no observation could contradict.
@@ -44,7 +46,8 @@ repository.
    with its criterion, milestone, gate class, and expected baseline, and the
    named-phase prompts for P0 compile, P0.5 plan review, P1 gate authoring,
    P1.5 gate validation, P2 implementation, and P3 gate run, diff adjudication,
-   and landing.
+   and landing; each named-phase prompt is carried by the phase-carrier map in
+   `workspace/planner/SPEC.md`.
 5. **Controls, hazards, provenance, and status.** Required identity pins,
    reachability checks, both-direction checks, negative controls, provenance
    duties, hazard applicability or recorded inapplicability, and the Status
@@ -53,13 +56,22 @@ repository.
    active round with each leg naming its own tier in leg order, and the
    declaration ends in the no per-seat override end state — seats sharing a
    tier share its model, no per-seat override is licensed, and every leg
-   resolves through `tiers.toml`. When a triggered optional seat is unstaffed,
-   the plan records the optional fallback (owner review or explicit no-review);
-   when no optional seat is triggered, no fallback is recorded.
+   resolves through `tiers.toml`. A candidate declaration takes effect only
+   after its PASS: until then the last approved declaration reviews the
+   candidate, and with no prior declaration the single-seat roster applies. A
+   declaration may repeat a tier; repeated legs resolve to the same model and
+   are replication, not independent review, so independent review requires
+   distinct tiers. When a triggered optional seat is unstaffed, the plan records
+   the optional fallback (owner review or explicit no-review); when no optional
+   seat is triggered, no fallback is recorded.
 7. **Claim-packet routing.** A milestone whose Claim packet field is not none
    routes the claim packet through the interpretation gate before the dependent
    landing, and a FAIL or VOID blocks that landing.
-8. **Sequencing and boundary discipline.** No milestone depends on an artifact a
+8. **Protected-contract routing.** A milestone that changes a protected contract
+   routes it pre-landing through the protected review, and the packet carries the
+   register entry, the artifact under review, the pre-landing slot, and the
+   fallback record when the optional reviewer is unstaffed.
+9. **Sequencing and boundary discipline.** No milestone depends on an artifact a
    later milestone produces, and no milestone is gated by its own output;
    permanent tests and frozen gates live outside the coordination layer and
    never depend on it, and no root file gains a workspace dependency.

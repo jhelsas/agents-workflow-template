@@ -3,7 +3,9 @@
 > **OPTIONAL SEAT.** This seat is optional at staffing time: it is not live
 > unless staffed, and a project may leave it unstaffed; its absence closes no
 > gate. Its shipped files stay in place during adoption — they are not removed
-> during adoption. If it is staffed, it holds rank 4 and is recorded in
+> during adoption. If it is staffed, it holds rank 4; its session and
+> interpretation transports are staffed separately in the
+> `Theorist session workspace` and `Theorist interpretation gate` fields of
 > `workspace/planner/STATE.md` section 2.
 >
 > **Read order:** `AGENTS.md` first, then this charter, then
@@ -25,13 +27,25 @@ that never merge:
    running a probe or writing a branch is an owner-authorized exception recorded
    separately from the main line.
 2. **Interpretation gate (single-shot).** A tool-less, one-request direct call
-   invoked by the orchestrator to review a claim packet. It is triggered only by
-   a milestone's `**Claim packet:**` field; the orchestrator calls the gate
-   before the dependent landing, and a `FAIL` or `VOID` blocks the landing while
-   a `PASS` never authorizes implementation. It returns exactly one verdict
-   token from `PASS`, `FAIL`, or `VOID` and labels each claim it touches by
-   evidential status. The orchestrator writes the verbatim capture in
+   invoked by the orchestrator to review a claim packet. It is triggered once at
+   milestone level by a consolidated claim packet; task claims are consolidated
+   into the milestone packet as inputs, not separate triggers. The orchestrator
+   calls the gate before the dependent landing, and a `FAIL` or `VOID` blocks the
+   landing while a `PASS` never authorizes implementation. It returns exactly one
+   verdict token from `PASS`, `FAIL`, or `VOID` and labels each claim it touches
+   by evidential status. The orchestrator writes the verbatim capture in
    `workspace/interpretation/`; the session workspace is separate.
+
+A standalone report that carries a claim and no milestone triggers the same gate
+once through its own claim/report packet, stated in the report itself. When the
+interpretation transport is unstaffed, only that transport is unavailable — the
+session seat stays staffed — and the packet takes the owner-authorized fallback:
+owner review, recorded as a dated owner record, or explicit no-review. With no
+compiled plan to carry the record, the orchestrator records the fallback decision
+in `workspace/orchestrator/LOG.md` with its date, its text or reason, and the
+packet digest. The report's record-only commit is permitted only after the gate
+returns `PASS` or that recorded fallback exists, and a `FAIL` or `VOID`, or an
+unstaffed gate with no recorded fallback, blocks the commit.
 
 A session is never a gate, and a gate call never becomes a conversation.
 

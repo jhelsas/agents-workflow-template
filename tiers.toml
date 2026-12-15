@@ -1,13 +1,14 @@
-# The only licensed home for model identifiers. Ships unstaffed: the four tier
-# symbols are fixed as fast, mid, strong, and frontier; `unset` means no seat on
-# that tier is staffed, and the shipped values stay `unset`. Optional-seat
-# staffing is recorded in workspace/planner/STATE.md section 2, not inferred
-# from a tier value. A multi-leg seat is declared in the active round with each
-# leg naming its own tier in leg order. Seats that share a capability tier share
-# its model. The four-key [tiers] table is the only licensed home for model
-# identifiers; no per-seat override key is licensed. An adopting project sets
-# [tiers] and, where the host permits, [effort] before dispatch and records any
-# host-default effort in a comment here without changing these shipped values.
+# The only licensed home for model identifiers. The distribution ships every
+# tier value `unset`. The four tier symbols are fixed as fast, mid, strong, and
+# frontier; `unset` means no seat on that tier is staffed. Optional-seat staffing
+# is recorded in workspace/planner/STATE.md section 2, not inferred from a tier
+# value. A multi-leg seat is declared in the active round with each leg naming
+# its own tier in leg order. A repeated tier in a declaration resolves to the
+# same model and is replication, not independent review. Seats that share a
+# capability tier share its model. The four-key [tiers] table is the only
+# licensed home for model identifiers; no per-seat override key is licensed.
+# After Fill the adopted file holds the project's identifiers and any
+# host-default effort note, without changing these shipped symbols.
 
 [tiers]
 fast = "unset"

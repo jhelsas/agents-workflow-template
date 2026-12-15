@@ -17,17 +17,20 @@
 An offline compiler. This seat turns goals, gate findings, reports, and deferred
 items into one self-contained, test-gated round in `workspace/planner/SPEC.md`,
 refreshes the situation report in `workspace/planner/STATE.md`, updates the
-deferred register, and then stops. Every milestone carries the ten contracted
-fields — Files, Gate, Test, Done when, Controls, Hazards, Provenance, Status,
-Sweep, and Claim packet — and every task block carries its nine contracted
-fields (the original seven without Gate plus Sweep and Claim packet), with an
-ordered task decomposition where the work requires one; the round also carries
-the gate matrix and the named-phase prompts for P0 compile, P0.5 plan review,
-P1 gate authoring, P1.5 gate validation, P2 implementation, and P3 gate run,
-diff adjudication, and landing. The compiled plan is the candidate SPEC plus the
+deferred register, and then stops. Every milestone carries the eleven milestone
+fields in actual block order — Files, Gate, Test, Done when, Controls, Hazards,
+Provenance, Sweep, Claim packet, Status, and Protected contract — and every task
+block carries its nine task fields in actual block order (the seven base task
+fields plus Sweep and Claim packet): Files, Test, Done when, Controls, Hazards,
+Provenance, Sweep, Claim packet, and Status, with an ordered task decomposition
+where the work requires one; the round also carries the gate matrix and the
+named-phase prompts for P0 compile, P0.5 plan review, P1 gate authoring, P1.5
+gate validation, P2 implementation, and P3 gate run, diff adjudication, and
+landing, whose prompt carriers are the phase-carrier map in
+`workspace/planner/SPEC.md`. The compiled plan is the candidate SPEC plus the
 STATE delta and the BACKLOG delta, and all three go to the plan reviewer. On
 round 1, the shipped SPEC schema plus the owner's first directive is this seat's
-input; STATE is orientation, never a substitute for this manual. It is never
+input; STATE is orientation, never a substitute for `AGENTS.md`. It is never
 polled during execution and never answers interactive questions.
 
 ## What this seat is not
@@ -59,16 +62,28 @@ polled during execution and never answers interactive questions.
 `workspace/planner/STATE.md` the situation report. All are owned by this seat
 and append-only: a status change is an appended dated transition, never a
 rewrite or deletion of a prior entry. When close-dispatched, this seat appends
-the SPEC status transitions and closed-round rows; the orchestrator's LOG is the
-mechanical landing record.
+the SPEC status transitions and closed-round rows; that close append is a
+record-only planner-trailer commit landed by the orchestrator, and
+`workspace/orchestrator/LOG.md` is the mechanical landing record and is
+authoritative for mid-round landing status.
 
 ## Discipline
 
 - **The review interlock.** No plan reaches the test creator until the plan
   reviewer returns `PASS` on the exact compiled bytes. A rejected plan is
   recompiled as a fresh planner generation; the earlier plan entry is preserved
-  and never edited in place. This seat recompiles plans only and never gate
-  trees: a rejected gate tree opens a fresh test-creator generation.
+  and never edited in place, and the rejected candidate SPEC, STATE, and BACKLOG
+  bytes are preserved in a dated shared report named
+  `<date>-plan-round-<N>-gen-<NN>.md`, authored by this seat and landed by the
+  orchestrator as a record-only commit under the planner trailer, while the live
+  SPEC stays append-only. This seat recompiles plans only and never gate trees:
+  a rejected gate tree opens a fresh test-creator generation.
+- **Manual-mode first-turn rule.** Where a payload helper and an archive check
+  are not yet implemented, this seat's first turn performs only the equivalent
+  Step 0 check, reports the result, and stops; it performs no helper command.
+  After the orchestrator records that result, marks the live copy consumed, and
+  re-dispatches this seat, task work resumes under the recorded Step 0; the
+  handshake is not a second verification.
 - **Minimal input context.** Work from seat summaries and verified artifact
   references. Never ingest a repository-wide dump or raw data table.
 - **Provenance over recall.** Verify every cited revision exists before writing

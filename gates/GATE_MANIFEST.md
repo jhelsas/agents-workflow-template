@@ -6,9 +6,16 @@
 > correction is a new dated entry.
 >
 > The orchestrator is the sole post-PASS appender. Only PASS rows are appended;
-> rejected draft rows stay in evidence reports, with the rejected bytes and
-> verdict preserved at the prior generation's path. For newly compiled milestones
-> the gate-tree path is `gates/R<NN>/<milestone-id>/gen-<NN>/`.
+> rejected draft rows stay in evidence reports. For a rejected gate tree the
+> two-commit rule applies: the rejected bytes have one home at the prior
+> generation's path under the test-creator trailer, and the verdict has one home
+> in its canonical capture directory under the orchestrator trailer, in two
+> separate path-disjoint record-only commits that never mix. The PASS row is the
+> generation authority for the worker: it names the frozen gate generation the
+> worker runs, and it is read before implementation. Gate and suite discovery is
+> manifest-scoped — only the manifest's frozen generation paths are collected, and
+> non-manifest generation paths are records, never live checks. The gate-tree path
+> is `gates/R<NN>/<milestone-id>/gen-<NN>/`.
 >
 > **This is a schema, not a manifest.** The table ships empty; no entry ships.
 

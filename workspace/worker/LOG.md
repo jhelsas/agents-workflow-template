@@ -18,9 +18,10 @@
 ## <YYYY-MM-DD> — `<milestone-id>` — `<one-line outcome>`
 
 - **Files changed:** `<repo-relative paths>`
-- **Frozen gate:** `gates/R<NN>/<milestone-id>/gen-<NN>/` — baseline class recorded at class; post-change result `<PASS | FAIL>`
+- **Frozen gate:** `gates/R<NN>/<milestone-id>/gen-<NN>/` — the frozen generation is taken from the PASS manifest row; baseline class recorded at class; post-change result `<PASS | FAIL>`
 - **Commands and results:** `<exact commands>` — `<passed count> passed, <failed count> failed`
 - **Boundary sweep:** `<modules — command — live negative control result>`
+- **Boundary sweep inapplicable:** `Boundary sweep: inapplicable — <reason>` when the named check does not apply; a recorded inapplicability statement replaces the run, never a silent skip, and one sweep is run per milestone.
 - **Runaway count:** `<count — zero is a valid value>`
 - **Measured values with provenance:** `<each number with the revision and the command that produced it>`
 - **Negative results:** `<what did not work, recorded honestly>`
@@ -60,7 +61,9 @@ identifier, never a capability-tier symbol and never a double-brace token.
 - **A switch lands with its reach check.** A new option that no output reflects is
   an unfinished milestone.
 - **The last-failed loop.** Inside a milestone, run the milestone's test; on a
-  failure, rerun only the recorded failing target until it passes.
+  failure, re-run the recorded failing target with `--lf` where a selector exists,
+  otherwise re-issue the explicit recorded target (the explicit-target fallback);
+  repeat only that until it passes.
 - **Report a negative result as a result.** Never quietly drop what did not work.
 
 ---

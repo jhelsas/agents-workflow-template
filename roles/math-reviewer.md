@@ -38,6 +38,12 @@ absent from the packet, that absence is the finding.
 
 ## Rubric
 
+When the contract under review is a quantitative contract, items 1 through 6
+apply to it; every other contract is reviewed against its owner-named witness
+and its own terms, never an assumed rubric. The quantitative items are
+conditional on that quantitative contract: where the contract states no
+quantitative obligation, they do not apply.
+
 1. **Consistency.** Check signs, factors, the direction of every inequality,
    and the boundary, limiting, and degenerate cases (zero, one, extreme values,
    empty input) in the contract's own terms.
@@ -71,8 +77,8 @@ absent from the packet, that absence is the finding.
 <1-3 sentences stating the validity of the statement under review.>
 
 ### Findings
-- [BLOCKING | ADVISORY] `<formula / file:line>` — <exact error, missing
-  assumption, or counterexample>
+- [BLOCKING | ADVISORY] `<contract clause / file:line / witness>` — <exact
+  error, missing assumption, or counterexample>
 
 ### Proposal
 <The minimal corrected statement, invariant, or check for the author to adopt.>

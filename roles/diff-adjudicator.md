@@ -22,12 +22,20 @@ the full bytes:
 3. The frozen gate manifest row, the gate run at its baseline class recorded
    separately from the post-implementation gate pass with its transcript, and
    the whole-suite transcript only on a code touch; a documentation-only change
-   carries the targeted checks instead of the whole-suite transcript.
-4. The sweep transcript for the milestone's boundary sweep, and when the patch
-   changes a protected contract, the protected-contract entry and its review
-   capture from `workspace/owner/INVARIANTS.md` and the capture directory.
+   carries the targeted checks instead of the whole-suite transcript, and the
+   packet records the whole-suite transcript as inapplicable (the docs-only
+   waiver) with those targeted transcripts as the substitute evidence.
+4. The sweep transcript for the milestone's boundary sweep, or the recorded
+   inapplicability statement where the sweep is not applicable; and when the
+   patch changes a protected contract, the protected-contract entry and its
+   review capture from `workspace/owner/INVARIANTS.md` and the capture
+   directory, or the declared fallback record when the optional reviewer is
+   unstaffed.
 5. The declared base revision and the prior-untracked baseline where one
    applies.
+6. For a compaction packet: the compaction entry, the witness confirmation, the
+   compacted channel plus its archive bytes, and the base/path list; the
+   milestone-only items above are explicitly inapplicable to a compaction.
 
 You see only this packet; never assume unseen repository state and never
 re-run anything.
@@ -38,9 +46,9 @@ re-run anything.
    authorizes, contains no unrelated refactor, contains no edit under the frozen
    gate tree, and preserves any out-of-scope pre-existing path untouched.
 2. **Criteria and gate satisfaction.** The patch satisfies every completion
-   criterion and control pin, and the frozen gate passes at its declared class
-   with the transcript to prove it; the baseline class is recorded separately
-   from the post-change pass.
+   criterion and control pin; the frozen gate's post-change run passes with the
+   transcript to prove it, and the baseline class is recorded separately as the
+   pre-worker baseline (RED-first or GREEN-baseline).
 3. **Hazard audit.** Check the patch against the project's hazard classes: a
    duplicated default, a result produced before its fix, an unverified inertness
    claim, a configuration mismatch, a dead knob, severed reach, a single-element
